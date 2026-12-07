@@ -1,0 +1,77 @@
+import type {
+  Attempt,
+  AttemptFilters,
+  CreateAttemptPayload,
+  ParsedMeta,
+  UpdateAttemptPayload,
+} from './types'
+
+async function request<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
+  const res = await fetch(input, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers ?? {}),
+    },
+    ...init,
+  })
+  if (!res.ok) {
+    let msg = `Request failed (${res.status})`
+    try {
+      const body = (await res.json()) as { error?: string }
+      if (body.error) msg = body.error
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new Error(msg)
+  }
+  if (res.status === 204) {
+    return undefined as T
+  }
+  return (await res.json()) as T
+}
+
+export async function parseMetaURL(url: string): Promise<ParsedMeta> {
+  const params = new URLSearchParams({ url })
+  return request<ParsedMeta>(`/api/meta/parse?${params.toString()}`)
+}
+
+export async function listPatterns(): Promise<string[]> {
+  const data = await request<{ patterns: string[] }>('/api/patterns')
+  return data.patterns
+}
+
+export async function createAttempt(payload: CreateAttemptPayload): Promise<Attempt> {
+  return request<Attempt>('/api/attempts', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function listAttempts(filters: AttemptFilters = {}): Promise<Attempt[]> {
+  const params = new URLSearchParams()
+  if (filters.q) params.set('q', filters.q)
+  if (filters.pattern) params.set('pattern', filters.pattern)
+  if (filters.mistake_type) params.set('mistake_type', filters.mistake_type)
+  if (filters.outcome) params.set('outcome', filters.outcome)
+  if (filters.difficulty) params.set('difficulty', filters.difficulty)
+  const qs = params.toString()
+  const data = await request<{ attempts: Attempt[] }>(`/api/attempts${qs ? `?${qs}` : ''}`)
+  return data.attempts
+}
+
+export async function getAttempt(id: number): Promise<Attempt> {
+  return request<Attempt>(`/api/attempts/${id}`)
+}
+
+export async function updateAttempt(id: number, payload: UpdateAttemptPayload): Promise<Attempt> {
+  return request<Attempt>(`/api/attempts/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function deleteAttempt(id: number): Promise<void> {
+  return request<void>(`/api/attempts/${id}`, {
+    method: 'DELETE',
+  })
+}

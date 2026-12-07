@@ -1,0 +1,179 @@
+import { useEffect, useRef, useState } from 'react'
+import { Flag, Pause, Play, RotateCcw, Trash2 } from 'lucide-react'
+import { formatDuration, type StuckEvent } from '../types'
+
+interface TimerBarProps {
+  elapsedSec: number
+  isRunning: boolean
+  stuckEvents: StuckEvent[]
+  onToggleRun: () => void
+  onReset: () => void
+  onSetElapsed: (sec: number) => void
+  onAddStuck: (ev: StuckEvent) => void
+  onRemoveStuck: (index: number) => void
+}
+
+export function TimerBar({
+  elapsedSec,
+  isRunning,
+  stuckEvents,
+  onToggleRun,
+  onReset,
+  onSetElapsed,
+  onAddStuck,
+  onRemoveStuck,
+}: TimerBarProps) {
+  const [capturingStuck, setCapturingStuck] = useState(false)
+  const [stuckAtSec, setStuckAtSec] = useState(0)
+  const [stuckNote, setStuckNote] = useState('')
+  const [editingMinutes, setEditingMinutes] = useState(false)
+  const [minInput, setMinInput] = useState('')
+  const noteInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (capturingStuck) {
+      noteInputRef.current?.focus()
+    }
+  }, [capturingStuck])
+
+  const handleOpenStuck = () => {
+    setStuckAtSec(elapsedSec)
+    setStuckNote('')
+    setCapturingStuck(true)
+  }
+
+  const handleSaveStuck = (e?: React.FormEvent) => {
+    e?.preventDefault()
+    onAddStuck({ at_sec: stuckAtSec, note: stuckNote.trim() })
+    setCapturingStuck(false)
+    setStuckNote('')
+  }
+
+  const commitManualMinutes = () => {
+    const parsed = Number(minInput)
+    if (!Number.isNaN(parsed) && parsed >= 0) {
+      onSetElapsed(Math.round(parsed * 60))
+    }
+    setEditingMinutes(false)
+  }
+
+  return (
+    <section className="timer-card" aria-label="Problem timer">
+      <div className="timer-row">
+        <div className="timer-left">
+          <span className="timer-label">Session timer</span>
+          {editingMinutes ? (
+            <form
+              className="timer-edit-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                commitManualMinutes()
+              }}
+            >
+              <input
+                type="number"
+                min={0}
+                step={0.5}
+                className="timer-min-input"
+                value={minInput}
+                onChange={(e) => setMinInput(e.target.value)}
+                onBlur={commitManualMinutes}
+                placeholder="mins"
+                autoFocus
+              />
+              <span className="muted-sm">min</span>
+            </form>
+          ) : (
+            <button
+              type="button"
+              className="timer-clock"
+              title="Click to set minutes manually"
+              onClick={() => {
+                setMinInput(elapsedSec > 0 ? String(Math.round((elapsedSec / 60) * 10) / 10) : '')
+                setEditingMinutes(true)
+              }}
+            >
+              {formatDuration(elapsedSec)}
+            </button>
+          )}
+        </div>
+
+        <div className="timer-actions">
+          <button
+            type="button"
+            className={`btn ${isRunning ? 'btn-secondary' : 'btn-primary'}`}
+            onClick={onToggleRun}
+          >
+            {isRunning ? <Pause size={15} /> : <Play size={15} />}
+            {isRunning ? 'Pause' : elapsedSec > 0 ? 'Resume' : 'Start'}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-stuck"
+            onClick={handleOpenStuck}
+            title="Timestamp a stuck moment"
+          >
+            <Flag size={15} />
+            I&apos;m stuck
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={onReset}
+            disabled={elapsedSec === 0 && stuckEvents.length === 0 && !isRunning}
+            title="Reset timer and stuck events"
+          >
+            <RotateCcw size={15} />
+          </button>
+        </div>
+      </div>
+
+      {capturingStuck && (
+        <form className="stuck-capture" onSubmit={handleSaveStuck}>
+          <span className="stuck-stamp">@ {formatDuration(stuckAtSec)}</span>
+          <input
+            ref={noteInputRef}
+            type="text"
+            className="input"
+            value={stuckNote}
+            onChange={(e) => setStuckNote(e.target.value)}
+            placeholder="One line on what you were thinking when you got stuck..."
+          />
+          <button type="submit" className="btn btn-primary btn-sm">
+            Log
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setCapturingStuck(false)}
+          >
+            Cancel
+          </button>
+        </form>
+      )}
+
+      {stuckEvents.length > 0 && (
+        <ul className="stuck-list" aria-label="Stuck timeline">
+          {stuckEvents.map((ev, idx) => (
+            <li key={`${ev.at_sec}-${idx}`} className="stuck-item">
+              <span className="stuck-stamp">{formatDuration(ev.at_sec)}</span>
+              <span className="stuck-note">
+                {ev.note || <em className="muted">No note recorded</em>}
+              </span>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => onRemoveStuck(idx)}
+                aria-label="Remove stuck event"
+              >
+                <Trash2 size={13} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
