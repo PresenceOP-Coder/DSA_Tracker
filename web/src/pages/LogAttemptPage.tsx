@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Check, Link2, Plus, Sparkles, X, Zap } from 'lucide-react'
-import { createAttempt, listPatterns, parseMetaURL } from '../api'
+import { Check, History, Link2, Plus, Sparkles, X, Zap } from 'lucide-react'
+import { createAttempt, findSimilarAttempts, listPatterns, parseMetaURL } from '../api'
+import { HintLadder } from '../components/HintLadder'
 import { TimerBar } from '../components/TimerBar'
 import {
   DIFFICULTIES,
   MISTAKE_TAXONOMY,
   OUTCOMES,
   type Attempt,
+  type HintResponse,
   type Outcome,
   type ProblemPrefill,
+  type SimilarAttempt,
   type StuckEvent,
 } from '../types'
 
@@ -30,6 +33,8 @@ interface DraftState {
   failedCode: string
   finalCode: string
   notes: string
+  hintLevel: number
+  hints: HintResponse[]
   stuckEvents: StuckEvent[]
   elapsedBaseSec: number
   runningSinceMs: number | null
@@ -52,6 +57,8 @@ const DEFAULT_DRAFT: DraftState = {
   failedCode: '',
   finalCode: '',
   notes: '',
+  hintLevel: 0,
+  hints: [],
   stuckEvents: [],
   elapsedBaseSec: 0,
   runningSinceMs: null,
@@ -84,6 +91,30 @@ export function LogAttemptPage({ prefill, onPrefillConsumed, onCreated }: LogAtt
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [savedBanner, setSavedBanner] = useState<string | null>(null)
+  const [similarMatches, setSimilarMatches] = useState<SimilarAttempt[]>([])
+
+  useEffect(() => {
+    const hasSignal =
+      draft.click.trim().length >= 8 ||
+      draft.stuckReason.trim().length >= 8 ||
+      (draft.mistakeType !== '' && draft.patterns.length > 0)
+    if (!hasSignal) {
+      setSimilarMatches([])
+      return
+    }
+    const id = window.setTimeout(() => {
+      findSimilarAttempts({
+        click: draft.click,
+        stuck_reason: draft.stuckReason,
+        first_instinct: draft.firstInstinct,
+        mistake_type: draft.mistakeType,
+        patterns: draft.patterns,
+      })
+        .then((list) => setSimilarMatches(list.slice(0, 3)))
+        .catch(() => {})
+    }, 400)
+    return () => window.clearTimeout(id)
+  }, [draft.click, draft.stuckReason, draft.firstInstinct, draft.mistakeType, draft.patterns])
 
   useEffect(() => {
     if (!prefill) return
@@ -245,12 +276,14 @@ export function LogAttemptPage({ prefill, onPrefillConsumed, onCreated }: LogAtt
         failed_code: draft.failedCode,
         final_code: draft.finalCode,
         notes: draft.notes.trim(),
+        hint_level: draft.hintLevel,
         patterns: draft.patterns,
         stuck_events: draft.stuckEvents,
       })
 
       setDraft({ ...DEFAULT_DRAFT, quickMode: draft.quickMode })
       setSuggestedTags([])
+      setSimilarMatches([])
       setSavedBanner(`Logged "${created.problem.title}". Review card scheduled for tomorrow.`)
       listPatterns()
         .then(setKnownPatterns)
@@ -306,6 +339,23 @@ export function LogAttemptPage({ prefill, onPrefillConsumed, onCreated }: LogAtt
           setDraft((prev) => ({
             ...prev,
             stuckEvents: prev.stuckEvents.filter((_, i) => i !== idx),
+          }))
+        }
+      />
+
+      <HintLadder
+        title={draft.title}
+        url={draft.url}
+        difficulty={draft.difficulty}
+        firstInstinct={draft.firstInstinct}
+        stuckReason={draft.stuckReason}
+        hints={draft.hints}
+        onHintReceived={(h) =>
+          setDraft((prev) => ({
+            ...prev,
+            hints: [...prev.hints, h],
+            hintLevel: Math.max(prev.hintLevel, h.level),
+            outcome: prev.outcome === 'solo' ? 'hint' : prev.outcome,
           }))
         }
       />
@@ -638,6 +688,33 @@ export function LogAttemptPage({ prefill, onPrefillConsumed, onCreated }: LogAtt
                   placeholder="Any follow-up reminder or complexity note..."
                 />
               </div>
+            </div>
+          </section>
+        )}
+
+        {similarMatches.length > 0 && (
+          <section className="similar-box" aria-label="Similar past attempts">
+            <div className="similar-head">
+              <History size={15} />
+              <span>You&apos;ve seen something like this before</span>
+            </div>
+            <div className="similar-list">
+              {similarMatches.map((m) => (
+                <div key={m.attempt_id} className="similar-item">
+                  <div className="similar-top">
+                    <strong>{m.problem_title}</strong>
+                    <div className="attempt-meta-inline">
+                      {m.mistake_type && <span className="mistake-pill">{m.mistake_type}</span>}
+                      {m.reasons.map((r) => (
+                        <span key={r} className="meta-tag">
+                          {r}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="similar-click">{m.click}</p>
+                </div>
+              ))}
             </div>
           </section>
         )}

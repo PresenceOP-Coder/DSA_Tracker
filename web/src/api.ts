@@ -1,14 +1,19 @@
 import type {
   AIAnalysis,
+  AggregateReport,
   Attempt,
   AttemptFilters,
   CreateAttemptPayload,
   DueReviewsResponse,
   HealthStatus,
+  HintRequestPayload,
+  HintResponse,
   InsightsReport,
   ParsedMeta,
   ReviewCard,
   ReviewRating,
+  SimilarAttempt,
+  SimilarSearchPayload,
   UpdateAttemptPayload,
   VerdictPayload,
 } from './types'
@@ -114,6 +119,39 @@ export async function submitAnalysisVerdict(
   payload: VerdictPayload
 ): Promise<AIAnalysis> {
   return request<AIAnalysis>(`/api/analyses/${analysisId}/verdict`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function getSimilarForAttempt(attemptId: number): Promise<SimilarAttempt[]> {
+  const data = await request<{ similar: SimilarAttempt[] }>(`/api/attempts/${attemptId}/similar`)
+  return data.similar
+}
+
+export async function findSimilarAttempts(
+  payload: SimilarSearchPayload
+): Promise<SimilarAttempt[]> {
+  const data = await request<{ similar: SimilarAttempt[] }>('/api/similar', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return data.similar
+}
+
+export async function getLatestReport(): Promise<AggregateReport | null> {
+  const data = await request<{ report: AggregateReport | null }>('/api/reports/latest')
+  return data.report
+}
+
+export async function generateReport(): Promise<AggregateReport> {
+  return request<AggregateReport>('/api/reports', {
+    method: 'POST',
+  })
+}
+
+export async function requestHint(payload: HintRequestPayload): Promise<HintResponse> {
+  return request<HintResponse>('/api/hints', {
     method: 'POST',
     body: JSON.stringify(payload),
   })

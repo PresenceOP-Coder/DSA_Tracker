@@ -50,6 +50,7 @@ export interface Attempt {
   failed_code: string
   final_code: string
   notes: string
+  hint_level?: number
   patterns: string[]
   stuck_events: StuckEvent[]
   analyses?: AIAnalysis[]
@@ -71,6 +72,7 @@ export interface CreateAttemptPayload {
   failed_code: string
   final_code: string
   notes: string
+  hint_level?: number
   patterns: string[]
   stuck_events: StuckEvent[]
   analyses?: AIAnalysis[]
@@ -310,5 +312,82 @@ export interface HealthStatus {
   status: string
   ai_enabled: boolean
   ai_model?: string
+}
+
+export interface SimilarAttempt {
+  attempt_id: number
+  problem_title: string
+  outcome: Outcome
+  mistake_type: string
+  click: string
+  stuck_reason: string
+  patterns: string[]
+  score: number
+  reasons: string[]
+  started_at: string
+}
+
+export interface SimilarSearchPayload {
+  click: string
+  stuck_reason: string
+  first_instinct: string
+  mistake_type: string
+  patterns: string[]
+  exclude_id?: number
+}
+
+export interface ReportExampleAttempt {
+  id: number
+  title: string
+}
+
+export interface ReportRecurringMistake {
+  mistake_type: string
+  explanation: string
+  example_attempts: ReportExampleAttempt[]
+}
+
+export interface ReportWeakPattern {
+  pattern: string
+  diagnosis: string
+}
+
+export interface ReportPracticeSuggestion {
+  focus_area: string
+  action: string
+  goal: string
+}
+
+export interface AggregateReportResult {
+  summary: string
+  top_recurring_mistakes: ReportRecurringMistake[]
+  weak_patterns: ReportWeakPattern[]
+  practice_recommendations: ReportPracticeSuggestion[]
+  prompt_version?: string
+}
+
+export interface AggregateReport {
+  id: number
+  kind: string
+  result: AggregateReportResult
+  model: string
+  created_at: string
+}
+
+export interface HintRequestPayload {
+  title: string
+  url: string
+  difficulty: string
+  first_instinct: string
+  stuck_reason: string
+  level: 1 | 2 | 3
+  previous_hints: string[]
+}
+
+export interface HintResponse {
+  level: number
+  label: string
+  hint: string
+  model: string
 }
 

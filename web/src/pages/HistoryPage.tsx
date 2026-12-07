@@ -4,12 +4,20 @@ import {
   Edit3,
   ExternalLink,
   Flag,
+  History,
   Search,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
-import { deleteAttempt, listAttempts, listPatterns, updateAttempt } from '../api'
+import {
+  deleteAttempt,
+  getAttempt,
+  getSimilarForAttempt,
+  listAttempts,
+  listPatterns,
+  updateAttempt,
+} from '../api'
 import { AnalysisPanel } from '../components/AnalysisPanel'
 import { CodeDiff } from '../components/CodeDiff'
 import {
@@ -21,6 +29,7 @@ import {
   type Attempt,
   type AttemptFilters,
   type Outcome,
+  type SimilarAttempt,
 } from '../types'
 
 interface HistoryPageProps {
@@ -35,6 +44,7 @@ export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
   const [searchInput, setSearchInput] = useState('')
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<Attempt | null>(null)
+  const [similar, setSimilar] = useState<SimilarAttempt[]>([])
   const [editing, setEditing] = useState(false)
   const [savingEdit, setSavingEdit] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
@@ -82,6 +92,38 @@ export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
     setSelected(a)
     setEditing(false)
     setEditError(null)
+  }
+
+  useEffect(() => {
+    if (!selected) {
+      setSimilar([])
+      return
+    }
+    let active = true
+    getSimilarForAttempt(selected.id)
+      .then((list) => {
+        if (active) setSimilar(list)
+      })
+      .catch(() => {
+        if (active) setSimilar([])
+      })
+    return () => {
+      active = false
+    }
+  }, [selected?.id])
+
+  const jumpToAttempt = async (id: number) => {
+    const inList = attempts.find((a) => a.id === id)
+    if (inList) {
+      openDetail(inList)
+      return
+    }
+    try {
+      const fetched = await getAttempt(id)
+      openDetail(fetched)
+    } catch {
+      // ignore if deleted
+    }
   }
 
   const startEditing = (a: Attempt) => {
@@ -500,6 +542,9 @@ export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
                     <span className="detail-metric-label">Confidence</span>
                     <span className="detail-metric-val">
                       {selected.confidence ? `${selected.confidence} / 5` : '—'}
+                      {selected.hint_level && selected.hint_level > 0
+                        ? ` · Hint L${selected.hint_level}`
+                        : ''}
                     </span>
                   </div>
                 </div>
@@ -576,6 +621,40 @@ export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
                     onDeleted()
                   }}
                 />
+
+                {similar.length > 0 && (
+                  <div className="similar-box">
+                    <div className="similar-head">
+                      <History size={14} />
+                      <span>You&apos;ve made this mistake before</span>
+                    </div>
+                    <div className="similar-list">
+                      {similar.map((s) => (
+                        <button
+                          key={s.attempt_id}
+                          type="button"
+                          className="similar-item similar-item-btn"
+                          onClick={() => void jumpToAttempt(s.attempt_id)}
+                        >
+                          <div className="similar-top">
+                            <strong>{s.problem_title}</strong>
+                            <div className="attempt-meta-inline">
+                              {s.mistake_type && (
+                                <span className="mistake-pill">{s.mistake_type}</span>
+                              )}
+                              {s.reasons.map((r) => (
+                                <span key={r} className="meta-tag">
+                                  {r}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                          <p className="similar-click">{s.click}</p>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </aside>

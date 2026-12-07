@@ -1,7 +1,17 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, BarChart3, Clock, ExternalLink, Repeat, Target } from 'lucide-react'
-import { getInsights } from '../api'
-import { formatDuration, outcomeLabel, type InsightsReport } from '../types'
+import {
+  AlertTriangle,
+  BarChart3,
+  Bot,
+  Clock,
+  Compass,
+  ExternalLink,
+  RefreshCw,
+  Repeat,
+  Target,
+} from 'lucide-react'
+import { generateReport, getHealth, getInsights, getLatestReport } from '../api'
+import { formatDuration, outcomeLabel, type AggregateReport, type InsightsReport } from '../types'
 
 interface InsightsPageProps {
   refreshToken: number
@@ -13,6 +23,10 @@ function pct(value: number): string {
 
 export function InsightsPage({ refreshToken }: InsightsPageProps) {
   const [report, setReport] = useState<InsightsReport | null>(null)
+  const [aiReport, setAiReport] = useState<AggregateReport | null>(null)
+  const [aiEnabled, setAiEnabled] = useState<boolean | null>(null)
+  const [generating, setGenerating] = useState(false)
+  const [reportErr, setReportErr] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -20,9 +34,16 @@ export function InsightsPage({ refreshToken }: InsightsPageProps) {
     let active = true
     setLoading(true)
     setError(null)
-    getInsights()
-      .then((res) => {
-        if (active) setReport(res)
+    Promise.all([
+      getInsights(),
+      getLatestReport().catch(() => null),
+      getHealth().catch(() => ({ status: 'ok', ai_enabled: false })),
+    ])
+      .then(([ins, rep, health]) => {
+        if (!active) return
+        setReport(ins)
+        setAiReport(rep)
+        setAiEnabled(health.ai_enabled)
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load insights')
@@ -34,6 +55,19 @@ export function InsightsPage({ refreshToken }: InsightsPageProps) {
       active = false
     }
   }, [refreshToken])
+
+  const handleGenerateReport = async () => {
+    setGenerating(true)
+    setReportErr(null)
+    try {
+      const created = await generateReport()
+      setAiReport(created)
+    } catch (e) {
+      setReportErr(e instanceof Error ? e.message : 'Failed to generate AI report')
+    } finally {
+      setGenerating(false)
+    }
+  }
 
   if (loading) {
     return (
@@ -54,7 +88,6 @@ export function InsightsPage({ refreshToken }: InsightsPageProps) {
   const { summary } = report
   const maxMistakeCount = report.mistakes[0]?.count ?? 1
 
-  // Group monthly mistakes by month for compact display.
   const monthsMap = new Map<string, { mistake_type: string; count: number }[]>()
   for (const row of report.mistakes_by_month) {
     const list = monthsMap.get(row.month) ?? []
@@ -69,7 +102,7 @@ export function InsightsPage({ refreshToken }: InsightsPageProps) {
         <div>
           <h1 className="page-title">Insights</h1>
           <p className="page-subtitle">
-            Recurring mistake patterns, solve rates, and calibration computed directly from your logs.
+            Recurring mistake patterns, solve rates, and AI coaching built on your SQL metrics.
           </p>
         </div>
       </div>
@@ -80,6 +113,100 @@ export function InsightsPage({ refreshToken }: InsightsPageProps) {
         </div>
       ) : (
         <div className="insights-stack">
+          {/* AI Aggregate Report & Targeted Practice */}
+          <section className="insight-panel ai-report-panel" aria-label="AI weekly aggregate report">
+            <div className="ai-panel-head">
+              <div className="panel-head" style={{ marginBottom: 0 }}>
+                <Bot size={16} />
+                <h2>AI Coaching Report &amp; Targeted Practice</h2>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={generating || aiEnabled === false}
+                onClick={() => void handleGenerateReport()}
+                title={
+                  aiEnabled === false
+                    ? 'Set ANTHROPIC_API_KEY to generate AI reports'
+                    : 'Generate a fresh report from current SQL stats'
+                }
+              >
+                <RefreshCw size={13} className={generating ? 'spin' : ''} />
+                {generating ? 'Generating...' : aiReport ? 'Regenerate report' : 'Generate report'}
+              </button>
+            </div>
+
+            {reportErr && <div className="banner banner-error">{reportErr}</div>}
+
+            {!aiReport ? (
+              <p className="muted-sm" style={{ margin: '8px 0 0' }}>
+                {aiEnabled === false
+                  ? 'Set ANTHROPIC_API_KEY on the server to generate weekly AI synthesis and targeted practice plans.'
+                  : 'No aggregate report generated yet. Click "Generate report" to analyze your last 40 attempts.'}
+              </p>
+            ) : (
+              <div className="ai-report-body">
+                <p className="ai-report-summary">{aiReport.result.summary}</p>
+
+                {aiReport.result.practice_recommendations.length > 0 && (
+                  <div className="practice-block">
+                    <span className="detail-section-label">
+                      <Compass size={12} /> Targeted practice suggestions
+                    </span>
+                    <div className="practice-grid">
+                      {aiReport.result.practice_recommendations.map((rec, idx) => (
+                        <div key={idx} className="practice-card">
+                          <strong className="practice-focus">{rec.focus_area}</strong>
+                          <p className="practice-action">{rec.action}</p>
+                          <span className="muted-sm">Goal: {rec.goal}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {aiReport.result.top_recurring_mistakes.length > 0 && (
+                  <div className="report-sub-grid">
+                    <div>
+                      <span className="detail-section-label">Top recurring mistakes</span>
+                      <ul className="report-list">
+                        {aiReport.result.top_recurring_mistakes.map((rm, idx) => (
+                          <li key={idx}>
+                            <strong>{rm.mistake_type}:</strong> {rm.explanation}
+                            {rm.example_attempts?.length > 0 && (
+                              <span className="muted-sm">
+                                {' '}
+                                ({rm.example_attempts.map((e) => e.title).join(', ')})
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {aiReport.result.weak_patterns.length > 0 && (
+                      <div>
+                        <span className="detail-section-label">Weak pattern diagnoses</span>
+                        <ul className="report-list">
+                          {aiReport.result.weak_patterns.map((wp, idx) => (
+                            <li key={idx}>
+                              <strong>{wp.pattern}:</strong> {wp.diagnosis}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <span className="muted-sm">
+                  Generated {new Date(aiReport.created_at).toLocaleString()} · Model:{' '}
+                  {aiReport.model || 'claude'}
+                </span>
+              </div>
+            )}
+          </section>
+
           {/* KPI Summary Grid */}
           <section className="kpi-grid" aria-label="Summary metrics">
             <div className="kpi-card">
