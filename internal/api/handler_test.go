@@ -99,7 +99,22 @@ func TestAttemptAPILifecycle(t *testing.T) {
 		t.Fatalf("POST /api/reviews/1/answer status = %d, body = %s", ansRec.Code, ansRec.Body.String())
 	}
 
-	// 5. Delete attempt.
+	// 5. Insights endpoint.
+	insReq := httptest.NewRequest(http.MethodGet, "/api/insights", nil)
+	insRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(insRec, insReq)
+	if insRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/insights status = %d, body = %s", insRec.Code, insRec.Body.String())
+	}
+	var insResp model.InsightsReport
+	if err := json.NewDecoder(insRec.Body).Decode(&insResp); err != nil {
+		t.Fatalf("decode insights: %v", err)
+	}
+	if insResp.Summary.TotalAttempts != 1 {
+		t.Fatalf("expected 1 total attempt in insights, got %+v", insResp.Summary)
+	}
+
+	// 6. Delete attempt.
 	delReq := httptest.NewRequest(http.MethodDelete, "/api/attempts/1", nil)
 	delRec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(delRec, delReq)

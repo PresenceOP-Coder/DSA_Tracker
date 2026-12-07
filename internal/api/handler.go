@@ -49,6 +49,7 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("GET /api/reviews/due", s.handleListDueReviews)
 	s.mux.HandleFunc("POST /api/reviews/{id}/answer", s.handleAnswerReview)
+	s.mux.HandleFunc("GET /api/insights", s.handleGetInsights)
 
 	if s.staticFS != nil {
 		s.mux.HandleFunc("/", s.handleSPA)
@@ -267,6 +268,15 @@ func (s *Server) handleAnswerReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, card)
+}
+
+func (s *Server) handleGetInsights(w http.ResponseWriter, r *http.Request) {
+	report, err := s.store.GetInsights(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
 }
 
 func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
