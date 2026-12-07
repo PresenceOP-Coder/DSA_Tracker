@@ -1,13 +1,16 @@
 import type {
+  AIAnalysis,
   Attempt,
   AttemptFilters,
   CreateAttemptPayload,
   DueReviewsResponse,
+  HealthStatus,
   InsightsReport,
   ParsedMeta,
   ReviewCard,
   ReviewRating,
   UpdateAttemptPayload,
+  VerdictPayload,
 } from './types'
 
 async function request<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
@@ -94,4 +97,24 @@ export async function answerReview(id: number, rating: ReviewRating): Promise<Re
 
 export async function getInsights(): Promise<InsightsReport> {
   return request<InsightsReport>('/api/insights')
+}
+
+export async function getHealth(): Promise<HealthStatus> {
+  return request<HealthStatus>('/api/health')
+}
+
+export async function analyzeAttempt(id: number): Promise<AIAnalysis> {
+  return request<AIAnalysis>(`/api/attempts/${id}/analyze`, {
+    method: 'POST',
+  })
+}
+
+export async function submitAnalysisVerdict(
+  analysisId: number,
+  payload: VerdictPayload
+): Promise<AIAnalysis> {
+  return request<AIAnalysis>(`/api/analyses/${analysisId}/verdict`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
 }

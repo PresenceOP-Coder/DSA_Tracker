@@ -49,7 +49,7 @@ export function App() {
           <div className="brand">
             <BookOpen size={18} className="brand-icon" />
             <span className="brand-name">DSA Mistake Journal</span>
-            <span className="brand-badge">v1</span>
+            <span className="brand-badge">v2 · Phase 4</span>
           </div>
 
           <nav className="nav-tabs" aria-label="Primary">

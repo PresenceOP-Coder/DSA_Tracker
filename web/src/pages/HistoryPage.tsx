@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react'
 import { deleteAttempt, listAttempts, listPatterns, updateAttempt } from '../api'
+import { AnalysisPanel } from '../components/AnalysisPanel'
 import { CodeDiff } from '../components/CodeDiff'
 import {
   DIFFICULTIES,
@@ -568,6 +569,13 @@ export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
                 )}
 
                 <CodeDiff failedCode={selected.failed_code} finalCode={selected.final_code} />
+
+                <AnalysisPanel
+                  attempt={selected}
+                  onUpdated={() => {
+                    onDeleted()
+                  }}
+                />
               </div>
             )}
           </aside>

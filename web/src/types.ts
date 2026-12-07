@@ -52,6 +52,7 @@ export interface Attempt {
   notes: string
   patterns: string[]
   stuck_events: StuckEvent[]
+  analyses?: AIAnalysis[]
 }
 
 export interface CreateAttemptPayload {
@@ -72,6 +73,7 @@ export interface CreateAttemptPayload {
   notes: string
   patterns: string[]
   stuck_events: StuckEvent[]
+  analyses?: AIAnalysis[]
 }
 
 export interface UpdateAttemptPayload {
@@ -250,5 +252,63 @@ export interface InsightsReport {
   repeat_struggle_problems: StruggleProblem[]
   miscalibrated: MiscalibratedAttempt[]
   same_mistake_again: SameMistakeCluster[]
+}
+
+export const BUG_CLASSES = [
+  'off_by_one',
+  'wrong_init',
+  'mutation_during_iteration',
+  'missed_edge_case',
+  'wrong_data_structure',
+  'logic_error',
+  'none',
+] as const
+
+export interface ClickQuality {
+  specific: boolean
+  feedback: string
+}
+
+export interface AttemptAnalysisResult {
+  suggested_mistake_type: string
+  root_cause: string
+  bug_class: string
+  click_quality: ClickQuality
+  failing_input: string | null
+  confidence: number
+  prompt_version?: string
+}
+
+export interface AnalysisVerdict {
+  status: 'confirmed' | 'overridden'
+  mistake_type?: string
+  bug_class?: string
+  note?: string
+  apply_to_attempt?: boolean
+  decided_at: string
+}
+
+export interface AIAnalysis {
+  id: number
+  attempt_id: number | null
+  kind: string
+  result: AttemptAnalysisResult
+  model: string
+  user_verdict: AnalysisVerdict | null
+  created_at: string
+}
+
+export interface VerdictPayload {
+  status: 'confirmed' | 'overridden'
+  mistake_type?: string
+  bug_class?: string
+  note?: string
+  apply_to_attempt?: boolean
+}
+
+export interface HealthStatus {
+  status: string
+  ai_enabled: boolean
+  ai_model?: string
 }
 
