@@ -121,3 +121,50 @@ export function formatDuration(totalSec: number | null | undefined): string {
 export function outcomeLabel(outcome: Outcome): string {
   return OUTCOMES.find((o) => o.value === outcome)?.label ?? outcome
 }
+
+export type ReviewRating = 'again' | 'hard' | 'good' | 'easy'
+
+export interface ReviewIntervals {
+  again_days: number
+  hard_days: number
+  good_days: number
+  easy_days: number
+}
+
+export interface ReviewCard {
+  id: number
+  attempt_id: number
+  due_at: string
+  interval_days: number
+  ease: number
+  repetitions: number
+  last_result: string
+  last_reviewed_at: string | null
+  resolve_blind: boolean
+  next_intervals: ReviewIntervals
+  attempt: Attempt
+}
+
+export interface DueReviewsResponse {
+  cards: ReviewCard[]
+  due_count: number
+  total_cards: number
+  next_due_at: string | null
+}
+
+export interface ProblemPrefill {
+  url: string
+  title: string
+  platform: string
+  difficulty: string
+}
+
+export function formatIntervalDays(days: number): string {
+  if (days < 1) {
+    const hours = Math.max(1, Math.round(days * 24))
+    return `${hours}h`
+  }
+  const rounded = Math.round(days * 10) / 10
+  return `${rounded}d`
+}
+

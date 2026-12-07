@@ -1,25 +1,45 @@
-import { useEffect, useState } from 'react'
-import { BookOpen, History, PenLine } from 'lucide-react'
-import { listAttempts } from './api'
+import { useCallback, useEffect, useState } from 'react'
+import { BookOpen, History, Layers, PenLine } from 'lucide-react'
+import { getDueReviews, listAttempts } from './api'
 import { HistoryPage } from './pages/HistoryPage'
 import { LogAttemptPage } from './pages/LogAttemptPage'
+import { ReviewPage } from './pages/ReviewPage'
+import type { ProblemPrefill } from './types'
 
-type Tab = 'log' | 'history'
+type Tab = 'log' | 'review' | 'history'
 
 export function App() {
   const [tab, setTab] = useState<Tab>('log')
   const [attemptCount, setAttemptCount] = useState<number>(0)
+  const [dueCount, setDueCount] = useState<number>(0)
   const [refreshToken, setRefreshToken] = useState(0)
+  const [prefill, setPrefill] = useState<ProblemPrefill | null>(null)
 
-  const refreshCount = () => {
+  const refreshCounts = useCallback(() => {
     listAttempts()
       .then((list) => setAttemptCount(list.length))
       .catch(() => {})
-  }
+    getDueReviews(false)
+      .then((res) => setDueCount(res.due_count))
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
-    refreshCount()
-  }, [refreshToken])
+    refreshCounts()
+  }, [refreshCounts, refreshToken])
+
+  const bumpRefresh = useCallback(() => {
+    setRefreshToken((n) => n + 1)
+  }, [])
+
+  const handleResolveBlind = useCallback((problem: ProblemPrefill) => {
+    setPrefill(problem)
+    setTab('log')
+  }, [])
+
+  const clearPrefill = useCallback(() => {
+    setPrefill(null)
+  }, [])
 
   return (
     <div className="app-shell">
@@ -28,7 +48,7 @@ export function App() {
           <div className="brand">
             <BookOpen size={18} className="brand-icon" />
             <span className="brand-name">DSA Mistake Journal</span>
-            <span className="brand-badge">v1 · Phase 1</span>
+            <span className="brand-badge">v1 · Phase 2</span>
           </div>
 
           <nav className="nav-tabs" aria-label="Primary">
@@ -39,6 +59,15 @@ export function App() {
             >
               <PenLine size={15} />
               Log attempt
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${tab === 'review' ? 'active' : ''}`}
+              onClick={() => setTab('review')}
+            >
+              <Layers size={15} />
+              Review
+              {dueCount > 0 && <span className="nav-count nav-count-due">{dueCount}</span>}
             </button>
             <button
               type="button"
@@ -54,19 +83,22 @@ export function App() {
       </header>
 
       <main className="main-content">
-        {tab === 'log' ? (
+        {tab === 'log' && (
           <LogAttemptPage
-            onCreated={() => {
-              setRefreshToken((n) => n + 1)
-            }}
+            prefill={prefill}
+            onPrefillConsumed={clearPrefill}
+            onCreated={bumpRefresh}
           />
-        ) : (
-          <HistoryPage
+        )}
+        {tab === 'review' && (
+          <ReviewPage
             refreshToken={refreshToken}
-            onDeleted={() => {
-              setRefreshToken((n) => n + 1)
-            }}
+            onReviewed={bumpRefresh}
+            onResolveBlind={handleResolveBlind}
           />
+        )}
+        {tab === 'history' && (
+          <HistoryPage refreshToken={refreshToken} onDeleted={bumpRefresh} />
         )}
       </main>
     </div>

@@ -2,7 +2,10 @@ import type {
   Attempt,
   AttemptFilters,
   CreateAttemptPayload,
+  DueReviewsResponse,
   ParsedMeta,
+  ReviewCard,
+  ReviewRating,
   UpdateAttemptPayload,
 } from './types'
 
@@ -73,5 +76,17 @@ export async function updateAttempt(id: number, payload: UpdateAttemptPayload): 
 export async function deleteAttempt(id: number): Promise<void> {
   return request<void>(`/api/attempts/${id}`, {
     method: 'DELETE',
+  })
+}
+
+export async function getDueReviews(all = false): Promise<DueReviewsResponse> {
+  const qs = all ? '?all=true' : ''
+  return request<DueReviewsResponse>(`/api/reviews/due${qs}`)
+}
+
+export async function answerReview(id: number, rating: ReviewRating): Promise<ReviewCard> {
+  return request<ReviewCard>(`/api/reviews/${id}/answer`, {
+    method: 'POST',
+    body: JSON.stringify({ rating }),
   })
 }

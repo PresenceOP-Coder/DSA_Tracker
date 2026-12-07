@@ -1,0 +1,385 @@
+import { useCallback, useEffect, useState } from 'react'
+import {
+  CheckCircle2,
+  ExternalLink,
+  Eye,
+  Flame,
+  RotateCcw,
+  Sparkles,
+} from 'lucide-react'
+import { answerReview, getDueReviews } from '../api'
+import { CodeDiff } from '../components/CodeDiff'
+import {
+  formatDuration,
+  formatIntervalDays,
+  outcomeLabel,
+  type DueReviewsResponse,
+  type ProblemPrefill,
+  type ReviewCard,
+  type ReviewRating,
+} from '../types'
+
+interface ReviewPageProps {
+  refreshToken: number
+  onReviewed: () => void
+  onResolveBlind: (problem: ProblemPrefill) => void
+}
+
+export function ReviewPage({ refreshToken, onReviewed, onResolveBlind }: ReviewPageProps) {
+  const [data, setData] = useState<DueReviewsResponse | null>(null)
+  const [practiceAhead, setPracticeAhead] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [revealed, setRevealed] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [reviewedInSession, setReviewedInSession] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+
+  const loadQueue = useCallback(async (all: boolean) => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await getDueReviews(all)
+      setData(res)
+      setRevealed(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load review queue')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadQueue(practiceAhead)
+  }, [loadQueue, practiceAhead, refreshToken])
+
+  const currentCard: ReviewCard | undefined = data?.cards[0]
+
+  const handleRate = useCallback(
+    async (rating: ReviewRating) => {
+      if (!currentCard || submitting) return
+      setSubmitting(true)
+      setError(null)
+      try {
+        await answerReview(currentCard.id, rating)
+        setReviewedInSession((n) => n + 1)
+        setData((prev) => {
+          if (!prev) return prev
+          const remaining = prev.cards.slice(1)
+          const wasDue = new Date(currentCard.due_at).getTime() <= Date.now()
+          return {
+            ...prev,
+            cards: remaining,
+            due_count: wasDue ? Math.max(0, prev.due_count - 1) : prev.due_count,
+          }
+        })
+        setRevealed(false)
+        onReviewed()
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to submit review')
+      } finally {
+        setSubmitting(false)
+      }
+    },
+    [currentCard, onReviewed, submitting]
+  )
+
+  useEffect(() => {
+    if (!currentCard) return
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return
+      }
+      if (!revealed && (e.code === 'Space' || e.key === 'Enter')) {
+        e.preventDefault()
+        setRevealed(true)
+        return
+      }
+      if (revealed) {
+        if (e.key === '1') void handleRate('again')
+        else if (e.key === '2') void handleRate('hard')
+        else if (e.key === '3') void handleRate('good')
+        else if (e.key === '4') void handleRate('easy')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [currentCard, handleRate, revealed])
+
+  const triggerResolveBlind = (card: ReviewCard) => {
+    onResolveBlind({
+      url: card.attempt.problem.url,
+      title: card.attempt.problem.title,
+      platform: card.attempt.problem.platform,
+      difficulty: card.attempt.problem.difficulty,
+    })
+  }
+
+  return (
+    <div className="page-container">
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Review queue</h1>
+          <p className="page-subtitle">
+            Recall the insight from your first instinct before revealing the click.
+          </p>
+        </div>
+
+        <div className="review-header-stats">
+          {data && (
+            <span className="review-counter">
+              {practiceAhead
+                ? `${data.cards.length} cards in practice mode`
+                : `${data.cards.length} due · ${data.total_cards} total`}
+            </span>
+          )}
+          {practiceAhead && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setPracticeAhead(false)}
+            >
+              Back to due only
+            </button>
+          )}
+        </div>
+      </div>
+
+      {error && (
+        <div className="banner banner-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="empty-state">Loading due cards...</div>
+      ) : !currentCard ? (
+        <div className="review-empty-card">
+          <CheckCircle2 size={36} className="review-done-icon" />
+          <h2>All caught up</h2>
+          <p className="muted">
+            {data?.total_cards === 0
+              ? 'Log a problem attempt first — its insight card will appear here in 24 hours.'
+              : reviewedInSession > 0
+                ? `You reviewed ${reviewedInSession} insight card${reviewedInSession === 1 ? '' : 's'} this session.`
+                : 'No insight cards are due right now.'}
+          </p>
+          {data?.next_due_at && (
+            <p className="muted-sm">
+              Next card due: {new Date(data.next_due_at).toLocaleString()}
+            </p>
+          )}
+          {data && data.total_cards > 0 && !practiceAhead && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setPracticeAhead(true)}
+            >
+              <RotateCcw size={14} />
+              Practice all {data.total_cards} cards ahead of schedule
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="review-stage">
+          <article className="review-card">
+            <div className="review-card-meta">
+              <div className="detail-badges">
+                {currentCard.attempt.problem.platform && (
+                  <span className="meta-tag">{currentCard.attempt.problem.platform}</span>
+                )}
+                {currentCard.attempt.problem.difficulty && (
+                  <span
+                    className={`meta-tag diff-${currentCard.attempt.problem.difficulty.toLowerCase()}`}
+                  >
+                    {currentCard.attempt.problem.difficulty}
+                  </span>
+                )}
+                <span className={`outcome-badge outcome-${currentCard.attempt.outcome}`}>
+                  {outcomeLabel(currentCard.attempt.outcome)}
+                </span>
+              </div>
+
+              <div className="review-card-stats">
+                <span>Reps: {currentCard.repetitions}</span>
+                <span>Ease: {currentCard.ease.toFixed(2)}</span>
+              </div>
+            </div>
+
+            {currentCard.resolve_blind && (
+              <div className="blind-banner">
+                <div className="blind-banner-text">
+                  <Flame size={16} />
+                  <span>
+                    This insight keeps slipping — consider a fresh <strong>re-solve blind</strong>.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-stuck btn-sm"
+                  onClick={() => triggerResolveBlind(currentCard)}
+                >
+                  Re-solve blind
+                </button>
+              </div>
+            )}
+
+            <div className="review-front">
+              <h2 className="review-problem-title">{currentCard.attempt.problem.title}</h2>
+              {currentCard.attempt.problem.url && (
+                <a
+                  href={currentCard.attempt.problem.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="detail-url"
+                >
+                  Open problem statement <ExternalLink size={12} />
+                </a>
+              )}
+
+              <div className="review-prompt-box">
+                <span className="detail-section-label">Your first instinct</span>
+                <p className="review-instinct">
+                  {currentCard.attempt.first_instinct || (
+                    <em className="muted">
+                      No first instinct recorded — recall the key insight for this problem.
+                    </em>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {!revealed ? (
+              <div className="review-reveal-wrap">
+                <button
+                  type="button"
+                  className="btn btn-primary review-reveal-btn"
+                  onClick={() => setRevealed(true)}
+                >
+                  <Eye size={16} />
+                  Reveal the click
+                </button>
+                <span className="muted-sm">Shortcut: Space or Enter</span>
+              </div>
+            ) : (
+              <div className="review-back">
+                <div className="detail-click-box">
+                  <span className="detail-section-label">
+                    <Sparkles size={13} /> The click
+                  </span>
+                  <p>{currentCard.attempt.click}</p>
+                </div>
+
+                {(currentCard.attempt.stuck_reason || currentCard.attempt.mistake_type) && (
+                  <div className="review-extra-grid">
+                    {currentCard.attempt.stuck_reason && (
+                      <div className="detail-section">
+                        <span className="detail-section-label">Where it broke</span>
+                        <p className="detail-text">{currentCard.attempt.stuck_reason}</p>
+                      </div>
+                    )}
+                    {currentCard.attempt.mistake_type && (
+                      <div className="detail-section">
+                        <span className="detail-section-label">Mistake type</span>
+                        <span className="mistake-pill">{currentCard.attempt.mistake_type}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {currentCard.attempt.patterns.length > 0 && (
+                  <div className="detail-section">
+                    <span className="detail-section-label">Patterns</span>
+                    <div className="detail-chips">
+                      {currentCard.attempt.patterns.map((p) => (
+                        <span key={p} className="chip">
+                          {p}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {currentCard.attempt.duration_sec !== null && (
+                  <p className="muted-sm">
+                    Original solve time: {formatDuration(currentCard.attempt.duration_sec)}
+                  </p>
+                )}
+
+                <CodeDiff
+                  failedCode={currentCard.attempt.failed_code}
+                  finalCode={currentCard.attempt.final_code}
+                />
+
+                <div className="rating-section">
+                  <div className="rating-grid">
+                    <button
+                      type="button"
+                      className="rate-btn rate-again"
+                      disabled={submitting}
+                      onClick={() => void handleRate('again')}
+                    >
+                      <span className="rate-title">Again</span>
+                      <span className="rate-sub">
+                        {formatIntervalDays(currentCard.next_intervals.again_days)} · [1]
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="rate-btn rate-hard"
+                      disabled={submitting}
+                      onClick={() => void handleRate('hard')}
+                    >
+                      <span className="rate-title">Hard</span>
+                      <span className="rate-sub">
+                        {formatIntervalDays(currentCard.next_intervals.hard_days)} · [2]
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="rate-btn rate-good"
+                      disabled={submitting}
+                      onClick={() => void handleRate('good')}
+                    >
+                      <span className="rate-title">Good</span>
+                      <span className="rate-sub">
+                        {formatIntervalDays(currentCard.next_intervals.good_days)} · [3]
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="rate-btn rate-easy"
+                      disabled={submitting}
+                      onClick={() => void handleRate('easy')}
+                    >
+                      <span className="rate-title">Easy</span>
+                      <span className="rate-sub">
+                        {formatIntervalDays(currentCard.next_intervals.easy_days)} · [4]
+                      </span>
+                    </button>
+                  </div>
+
+                  {!currentCard.resolve_blind && (
+                    <div className="review-secondary-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => triggerResolveBlind(currentCard)}
+                      >
+                        <RotateCcw size={13} />
+                        Re-solve this problem blind
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </article>
+        </div>
+      )}
+    </div>
+  )
+}

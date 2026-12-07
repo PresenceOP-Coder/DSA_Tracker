@@ -8,6 +8,7 @@ import {
   OUTCOMES,
   type Attempt,
   type Outcome,
+  type ProblemPrefill,
   type StuckEvent,
 } from '../types'
 
@@ -68,10 +69,12 @@ function loadDraft(): DraftState {
 }
 
 interface LogAttemptPageProps {
+  prefill: ProblemPrefill | null
+  onPrefillConsumed: () => void
   onCreated: (attempt: Attempt) => void
 }
 
-export function LogAttemptPage({ onCreated }: LogAttemptPageProps) {
+export function LogAttemptPage({ prefill, onPrefillConsumed, onCreated }: LogAttemptPageProps) {
   const [draft, setDraft] = useState<DraftState>(loadDraft)
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [knownPatterns, setKnownPatterns] = useState<string[]>([])
@@ -81,6 +84,25 @@ export function LogAttemptPage({ onCreated }: LogAttemptPageProps) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [savedBanner, setSavedBanner] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!prefill) return
+    const now = Date.now()
+    setNowMs(now)
+    setDraft((prev) => ({
+      ...DEFAULT_DRAFT,
+      quickMode: prev.quickMode,
+      url: prefill.url,
+      title: prefill.title,
+      platform: prefill.platform,
+      difficulty: prefill.difficulty,
+      runningSinceMs: now,
+      startedAtISO: new Date(now).toISOString(),
+    }))
+    setSavedBanner(`Re-solving "${prefill.title}" blind — timer started.`)
+    setError(null)
+    onPrefillConsumed()
+  }, [prefill, onPrefillConsumed])
 
   useEffect(() => {
     listPatterns()
