@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"dsa-tracker/internal/db"
 	"dsa-tracker/internal/meta"
@@ -45,6 +46,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PATCH /api/attempts/{id}", s.handleUpdateAttempt)
 	s.mux.HandleFunc("DELETE /api/attempts/{id}", s.handleDeleteAttempt)
 	s.mux.HandleFunc("POST /api/attempts/{id}/stuck", s.handleAddStuckEvent)
+
+	s.mux.HandleFunc("GET /api/reviews/due", s.handleListDueReviews)
+	s.mux.HandleFunc("POST /api/reviews/{id}/answer", s.handleAnswerReview)
 
 	if s.staticFS != nil {
 		s.mux.HandleFunc("/", s.handleSPA)
@@ -227,6 +231,42 @@ func (s *Server) handleAddStuckEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, ev)
+}
+
+func (s *Server) handleListDueReviews(w http.ResponseWriter, r *http.Request) {
+	includeAll := r.URL.Query().Get("all") == "true"
+	resp, err := s.store.ListDueReviews(r.Context(), time.Now().UTC(), includeAll)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleAnswerReview(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid review id")
+		return
+	}
+	var in model.ReviewAnswerInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	card, err := s.store.AnswerReview(r.Context(), id, in.Rating, time.Now().UTC())
+	if err != nil {
+		switch {
+		case errors.Is(err, db.ErrNotFound):
+			writeError(w, http.StatusNotFound, "review card not found")
+		case errors.Is(err, db.ErrValidation):
+			writeError(w, http.StatusBadRequest, err.Error())
+		default:
+			writeError(w, http.StatusInternalServerError, err.Error())
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, card)
 }
 
 func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {

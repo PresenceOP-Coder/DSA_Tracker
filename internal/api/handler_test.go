@@ -77,7 +77,29 @@ func TestAttemptAPILifecycle(t *testing.T) {
 		t.Fatalf("unexpected list response: %+v", listResp)
 	}
 
-	// 4. Delete attempt.
+	// 4. Check review endpoints (practice-ahead via ?all=true and answer).
+	dueReq := httptest.NewRequest(http.MethodGet, "/api/reviews/due?all=true", nil)
+	dueRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(dueRec, dueReq)
+	if dueRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/reviews/due status = %d, body = %s", dueRec.Code, dueRec.Body.String())
+	}
+	var dueResp model.DueReviewsResponse
+	if err := json.NewDecoder(dueRec.Body).Decode(&dueResp); err != nil {
+		t.Fatalf("decode due reviews: %v", err)
+	}
+	if dueResp.TotalCards != 1 || len(dueResp.Cards) != 1 {
+		t.Fatalf("expected 1 review card, got %+v", dueResp)
+	}
+
+	ansReq := httptest.NewRequest(http.MethodPost, "/api/reviews/1/answer", bytes.NewBufferString(`{"rating":"good"}`))
+	ansRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(ansRec, ansReq)
+	if ansRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/reviews/1/answer status = %d, body = %s", ansRec.Code, ansRec.Body.String())
+	}
+
+	// 5. Delete attempt.
 	delReq := httptest.NewRequest(http.MethodDelete, "/api/attempts/1", nil)
 	delRec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(delRec, delReq)

@@ -135,3 +135,36 @@ type ParsedMeta struct {
 	Difficulty    string   `json:"difficulty"`
 	SuggestedTags []string `json:"suggested_tags"`
 }
+
+type ReviewIntervals struct {
+	AgainDays float64 `json:"again_days"`
+	HardDays  float64 `json:"hard_days"`
+	GoodDays  float64 `json:"good_days"`
+	EasyDays  float64 `json:"easy_days"`
+}
+
+type ReviewCard struct {
+	ID                     int64           `json:"id"`
+	AttemptID              int64           `json:"attempt_id"`
+	DueAt                  time.Time       `json:"due_at"`
+	IntervalDays           float64         `json:"interval_days"`
+	Ease                   float64         `json:"ease"`
+	Repetitions            int             `json:"repetitions"`
+	LastResult             string          `json:"last_result"`
+	LastReviewedAt         *time.Time      `json:"last_reviewed_at"`
+	ResolveBlind           bool            `json:"resolve_blind"`
+	NextIntervals          ReviewIntervals `json:"next_intervals"`
+	Attempt                Attempt         `json:"attempt"`
+}
+
+type DueReviewsResponse struct {
+	Cards      []ReviewCard `json:"cards"`
+	DueCount   int          `json:"due_count"`
+	TotalCards int          `json:"total_cards"`
+	NextDueAt  *time.Time   `json:"next_due_at"`
+}
+
+type ReviewAnswerInput struct {
+	Rating string `json:"rating"`
+}
+
