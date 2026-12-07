@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"dsa-tracker/internal/ai"
 	"dsa-tracker/internal/model"
 )
 
@@ -184,8 +185,8 @@ func (s *Store) CreateAttempt(ctx context.Context, in model.CreateAttemptInput) 
 		`INSERT INTO attempts (
 			problem_id, started_at, duration_sec, outcome,
 			first_instinct, stuck_reason, click, mistake_type,
-			confidence, failed_code, final_code, notes
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			confidence, failed_code, final_code, notes, hint_level
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		problemID,
 		startedAt,
 		nullInt(in.DurationSec),
@@ -198,6 +199,7 @@ func (s *Store) CreateAttempt(ctx context.Context, in model.CreateAttemptInput) 
 		nullString(in.FailedCode),
 		nullString(in.FinalCode),
 		nullString(in.Notes),
+		in.HintLevel,
 	)
 	if err != nil {
 		return nil, err
@@ -233,6 +235,14 @@ func (s *Store) CreateAttempt(ctx context.Context, in model.CreateAttemptInput) 
 		return nil, err
 	}
 
+	vec := ai.EncodeVector(ai.EmbedText(in.Click, in.StuckReason, in.FirstInstinct))
+	if _, err := tx.ExecContext(ctx,
+		`INSERT OR REPLACE INTO embeddings (attempt_id, vector) VALUES (?, ?)`,
+		attemptID, vec,
+	); err != nil {
+		return nil, err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
@@ -259,7 +269,7 @@ func scanAttemptRow(scanner interface{ Scan(...any) error }) (model.Attempt, err
 	err := scanner.Scan(
 		&a.ID, &a.ProblemID, &a.StartedAt, &durSec, &a.Outcome,
 		&instinct, &stuckReason, &a.Click, &mistakeType, &confidence,
-		&failedCode, &finalCode, &notes,
+		&failedCode, &finalCode, &notes, &a.HintLevel,
 		&a.Problem.ID, &pPlatform, &a.Problem.Title, &pURL, &pDifficulty, &a.Problem.CreatedAt,
 	)
 	if err != nil {
@@ -383,7 +393,7 @@ func (s *Store) GetAttempt(ctx context.Context, id int64) (*model.Attempt, error
 	row := s.db.QueryRowContext(ctx,
 		`SELECT a.id, a.problem_id, a.started_at, a.duration_sec, a.outcome,
 			a.first_instinct, a.stuck_reason, a.click, a.mistake_type, a.confidence,
-			a.failed_code, a.final_code, a.notes,
+			a.failed_code, a.final_code, a.notes, a.hint_level,
 			p.id, p.platform, p.title, p.url, p.difficulty, p.created_at
 		FROM attempts a
 		JOIN problems p ON p.id = a.problem_id
@@ -448,7 +458,7 @@ func (s *Store) ListAttempts(ctx context.Context, f model.AttemptFilter) ([]mode
 
 	query := `SELECT a.id, a.problem_id, a.started_at, a.duration_sec, a.outcome,
 		a.first_instinct, a.stuck_reason, a.click, a.mistake_type, a.confidence,
-		a.failed_code, a.final_code, a.notes,
+		a.failed_code, a.final_code, a.notes, a.hint_level,
 		p.id, p.platform, p.title, p.url, p.difficulty, p.created_at
 	FROM attempts a
 	JOIN problems p ON p.id = a.problem_id`
@@ -545,6 +555,9 @@ func (s *Store) UpdateAttempt(ctx context.Context, id int64, in model.UpdateAtte
 	if in.Notes != nil {
 		existing.Notes = *in.Notes
 	}
+	if in.HintLevel != nil && *in.HintLevel >= 0 {
+		existing.HintLevel = *in.HintLevel
+	}
 
 	if in.Title != nil {
 		t := strings.TrimSpace(*in.Title)
@@ -583,7 +596,7 @@ func (s *Store) UpdateAttempt(ctx context.Context, id int64, in model.UpdateAtte
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE attempts SET
 			duration_sec = ?, outcome = ?, first_instinct = ?, stuck_reason = ?,
-			click = ?, mistake_type = ?, confidence = ?, failed_code = ?, final_code = ?, notes = ?
+			click = ?, mistake_type = ?, confidence = ?, failed_code = ?, final_code = ?, notes = ?, hint_level = ?
 		WHERE id = ?`,
 		nullInt(existing.DurationSec),
 		existing.Outcome,
@@ -595,6 +608,7 @@ func (s *Store) UpdateAttempt(ctx context.Context, id int64, in model.UpdateAtte
 		nullString(existing.FailedCode),
 		nullString(existing.FinalCode),
 		nullString(existing.Notes),
+		existing.HintLevel,
 		id,
 	); err != nil {
 		return nil, err
@@ -604,6 +618,14 @@ func (s *Store) UpdateAttempt(ctx context.Context, id int64, in model.UpdateAtte
 		if err := s.replacePatternsTx(ctx, tx, id, in.Patterns); err != nil {
 			return nil, err
 		}
+	}
+
+	vec := ai.EncodeVector(ai.EmbedText(existing.Click, existing.StuckReason, existing.FirstInstinct))
+	if _, err := tx.ExecContext(ctx,
+		`INSERT OR REPLACE INTO embeddings (attempt_id, vector) VALUES (?, ?)`,
+		id, vec,
+	); err != nil {
+		return nil, err
 	}
 
 	if err := tx.Commit(); err != nil {

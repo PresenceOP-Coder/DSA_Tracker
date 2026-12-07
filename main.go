@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"flag"
 	"io/fs"
@@ -48,7 +49,10 @@ func main() {
 	if analyzer.Enabled() {
 		worker = ai.NewWorker(analyzer, store, 64)
 		defer worker.Close()
-		log.Printf("AI analysis worker enabled (model: %s)", analyzer.ModelName())
+		schedCtx, cancelSched := context.WithCancel(context.Background())
+		defer cancelSched()
+		ai.StartWeeklyScheduler(schedCtx, analyzer, store)
+		log.Printf("AI analysis worker & weekly report scheduler enabled (model: %s)", analyzer.ModelName())
 	} else {
 		log.Printf("AI analysis disabled (set ANTHROPIC_API_KEY to enable)")
 	}

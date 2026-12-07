@@ -40,6 +40,8 @@ type Analyzer interface {
 	Enabled() bool
 	ModelName() string
 	AnalyzeAttempt(ctx context.Context, req AnalyzeRequest) (*model.AttemptAnalysisResult, string, error)
+	GenerateReport(ctx context.Context, req ReportRequest) (*model.AggregateReportResult, string, error)
+	GenerateHint(ctx context.Context, req model.HintRequest) (*model.HintResponse, error)
 }
 
 type ClaudeClient struct {

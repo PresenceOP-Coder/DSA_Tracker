@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS attempts (
   confidence INTEGER CHECK (confidence BETWEEN 1 AND 5),
   failed_code TEXT,
   final_code TEXT,
-  notes TEXT
+  notes TEXT,
+  hint_level INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS stuck_events (
@@ -62,6 +63,11 @@ CREATE TABLE IF NOT EXISTS ai_analyses (
   model TEXT,
   user_verdict TEXT,
   created_at DATETIME NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS embeddings (
+  attempt_id INTEGER PRIMARY KEY REFERENCES attempts(id) ON DELETE CASCADE,
+  vector BLOB NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_attempts_problem_id ON attempts(problem_id);

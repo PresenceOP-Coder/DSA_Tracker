@@ -93,3 +93,69 @@ func AnalyzeAndSave(ctx context.Context, analyzer Analyzer, repo AttemptReposito
 	}
 	return repo.SaveAttemptAnalysis(ctx, attemptID, *res, usedModel)
 }
+
+type ReportRepository interface {
+	GetInsights(ctx context.Context) (*model.InsightsReport, error)
+	ListAttempts(ctx context.Context, f model.AttemptFilter) ([]model.Attempt, error)
+	GetLatestAggregateReport(ctx context.Context) (*model.AggregateReport, error)
+	SaveAggregateReport(ctx context.Context, res model.AggregateReportResult, modelName string) (*model.AggregateReport, error)
+}
+
+func GenerateAndSaveReport(ctx context.Context, analyzer Analyzer, repo ReportRepository) (*model.AggregateReport, error) {
+	if analyzer == nil || !analyzer.Enabled() {
+		return nil, ErrNotConfigured
+	}
+	insights, err := repo.GetInsights(ctx)
+	if err != nil {
+		return nil, err
+	}
+	recent, err := repo.ListAttempts(ctx, model.AttemptFilter{Limit: 40})
+	if err != nil {
+		return nil, err
+	}
+	res, usedModel, err := analyzer.GenerateReport(ctx, ReportRequest{
+		Insights:       *insights,
+		RecentAttempts: recent,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return repo.SaveAggregateReport(ctx, *res, usedModel)
+}
+
+// StartWeeklyScheduler periodically ensures a weekly aggregate report exists when enough attempts are logged.
+func StartWeeklyScheduler(ctx context.Context, analyzer Analyzer, repo ReportRepository) {
+	if analyzer == nil || !analyzer.Enabled() {
+		return
+	}
+	checkAndRun := func() {
+		runCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		defer cancel()
+
+		insights, err := repo.GetInsights(runCtx)
+		if err != nil || insights.Summary.TotalAttempts < 5 {
+			return
+		}
+		latest, err := repo.GetLatestAggregateReport(runCtx)
+		if err == nil && time.Since(latest.CreatedAt) < 7*24*time.Hour {
+			return
+		}
+		if _, err := GenerateAndSaveReport(runCtx, analyzer, repo); err != nil {
+			log.Printf("weekly report scheduler: %v", err)
+		}
+	}
+
+	go func() {
+		checkAndRun()
+		ticker := time.NewTicker(6 * time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				checkAndRun()
+			}
+		}
+	}()
+}

@@ -59,7 +59,7 @@ func (s *Store) ListDueReviews(ctx context.Context, now time.Time, includeAll bo
 		r.id, r.attempt_id, r.due_at, r.interval_days, r.ease, r.repetitions, r.last_result, r.last_reviewed_at,
 		a.id, a.problem_id, a.started_at, a.duration_sec, a.outcome,
 		a.first_instinct, a.stuck_reason, a.click, a.mistake_type, a.confidence,
-		a.failed_code, a.final_code, a.notes,
+		a.failed_code, a.final_code, a.notes, a.hint_level,
 		p.id, p.platform, p.title, p.url, p.difficulty, p.created_at
 	FROM reviews r
 	JOIN attempts a ON a.id = r.attempt_id
@@ -105,7 +105,7 @@ func (s *Store) ListDueReviews(ctx context.Context, now time.Time, includeAll bo
 			&card.ID, &card.AttemptID, &card.DueAt, &card.IntervalDays, &card.Ease, &card.Repetitions, &lastResult, &lastReviewed,
 			&a.ID, &a.ProblemID, &a.StartedAt, &durSec, &a.Outcome,
 			&instinct, &stuckReason, &a.Click, &mistakeType, &confidence,
-			&failedCode, &finalCode, &notes,
+			&failedCode, &finalCode, &notes, &a.HintLevel,
 			&a.Problem.ID, &pPlatform, &a.Problem.Title, &pURL, &pDifficulty, &a.Problem.CreatedAt,
 		)
 		if err != nil {

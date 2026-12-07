@@ -61,6 +61,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/insights", s.handleGetInsights)
 	s.mux.HandleFunc("POST /api/attempts/{id}/analyze", s.handleAnalyzeAttempt)
 	s.mux.HandleFunc("POST /api/analyses/{id}/verdict", s.handleSetVerdict)
+	s.mux.HandleFunc("GET /api/attempts/{id}/similar", s.handleSimilarForAttempt)
+	s.mux.HandleFunc("POST /api/similar", s.handleSimilarSearch)
+	s.mux.HandleFunc("POST /api/reports", s.handleGenerateReport)
+	s.mux.HandleFunc("GET /api/reports/latest", s.handleGetLatestReport)
+	s.mux.HandleFunc("POST /api/hints", s.handleGenerateHint)
 
 	if s.staticFS != nil {
 		s.mux.HandleFunc("/", s.handleSPA)
@@ -349,6 +354,82 @@ func (s *Server) handleSetVerdict(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+func (s *Server) handleSimilarForAttempt(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid attempt id")
+		return
+	}
+	similar, err := s.store.FindSimilarForAttempt(r.Context(), id, 5)
+	if err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "attempt not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"similar": similar})
+}
+
+func (s *Server) handleSimilarSearch(w http.ResponseWriter, r *http.Request) {
+	var in model.SimilarSearchInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	similar, err := s.store.FindSimilar(r.Context(), in, 5)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"similar": similar})
+}
+
+func (s *Server) handleGenerateReport(w http.ResponseWriter, r *http.Request) {
+	if s.analyzer == nil || !s.analyzer.Enabled() {
+		writeError(w, http.StatusServiceUnavailable, "ANTHROPIC_API_KEY is not configured on the server")
+		return
+	}
+	report, err := ai.GenerateAndSaveReport(r.Context(), s.analyzer, s.store)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, report)
+}
+
+func (s *Server) handleGetLatestReport(w http.ResponseWriter, r *http.Request) {
+	report, err := s.store.GetLatestAggregateReport(r.Context())
+	if err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			writeJSON(w, http.StatusOK, map[string]any{"report": nil})
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"report": report})
+}
+
+func (s *Server) handleGenerateHint(w http.ResponseWriter, r *http.Request) {
+	if s.analyzer == nil || !s.analyzer.Enabled() {
+		writeError(w, http.StatusServiceUnavailable, "ANTHROPIC_API_KEY is not configured on the server")
+		return
+	}
+	var req model.HintRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	hint, err := s.analyzer.GenerateHint(r.Context(), req)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, hint)
 }
 
 func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {

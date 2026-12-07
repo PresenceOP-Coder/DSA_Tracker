@@ -51,5 +51,26 @@ func Open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("apply schema: %w", err)
 	}
 
+	if err := ensureMigrations(conn); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("run migrations: %w", err)
+	}
+
 	return conn, nil
+}
+
+func ensureMigrations(conn *sql.DB) error {
+	var hasHintLevel int
+	err := conn.QueryRow(
+		`SELECT COUNT(*) FROM pragma_table_info('attempts') WHERE name = 'hint_level'`,
+	).Scan(&hasHintLevel)
+	if err != nil {
+		return err
+	}
+	if hasHintLevel == 0 {
+		if _, err := conn.Exec(`ALTER TABLE attempts ADD COLUMN hint_level INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+	}
+	return nil
 }

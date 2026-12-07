@@ -27,6 +27,33 @@ func (stubAnalyzer) AnalyzeAttempt(ctx context.Context, req ai.AnalyzeRequest) (
 		PromptVersion:        ai.PromptVersion,
 	}, "stub-claude", nil
 }
+func (stubAnalyzer) GenerateReport(ctx context.Context, req ai.ReportRequest) (*model.AggregateReportResult, string, error) {
+	return &model.AggregateReportResult{
+		Summary: "Good early momentum.",
+		TopRecurringMistakes: []model.ReportRecurringMistake{
+			{MistakeType: "Implementation bug", Explanation: "Loop boundary slips."},
+		},
+		WeakPatterns: []model.ReportWeakPattern{
+			{Pattern: "Binary Search", Diagnosis: "Inclusive vs exclusive bounds."},
+		},
+		PracticeRecommendations: []model.ReportPracticeSuggestion{
+			{FocusArea: "Binary Search", Action: "Write loop invariant comments", Goal: "3 solo solves"},
+		},
+		PromptVersion: ai.ReportPromptVersion,
+	}, "stub-claude", nil
+}
+func (stubAnalyzer) GenerateHint(ctx context.Context, req model.HintRequest) (*model.HintResponse, error) {
+	label, err := ai.HintLevelLabel(req.Level)
+	if err != nil {
+		return nil, err
+	}
+	return &model.HintResponse{
+		Level: req.Level,
+		Label: label,
+		Hint:  "Consider halving the search space monotonically.",
+		Model: "stub-claude",
+	}, nil
+}
 
 func newTestServer(t *testing.T) (*Server, func()) {
 	t.Helper()
@@ -153,7 +180,36 @@ func TestAttemptAPILifecycle(t *testing.T) {
 		t.Fatalf("POST /api/analyses/1/verdict status = %d, body = %s", verRec.Code, verRec.Body.String())
 	}
 
-	// 7. Delete attempt.
+	// 7. Phase 5: similarity, reports, and hint ladder endpoints.
+	simReq := httptest.NewRequest(http.MethodPost, "/api/similar", bytes.NewBufferString(`{"click":"inclusive bounds l <= r","patterns":["Binary Search"]}`))
+	simRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(simRec, simReq)
+	if simRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/similar status = %d, body = %s", simRec.Code, simRec.Body.String())
+	}
+
+	repReq := httptest.NewRequest(http.MethodPost, "/api/reports", nil)
+	repRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(repRec, repReq)
+	if repRec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/reports status = %d, body = %s", repRec.Code, repRec.Body.String())
+	}
+
+	latestReq := httptest.NewRequest(http.MethodGet, "/api/reports/latest", nil)
+	latestRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(latestRec, latestReq)
+	if latestRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/reports/latest status = %d", latestRec.Code)
+	}
+
+	hintReq := httptest.NewRequest(http.MethodPost, "/api/hints", bytes.NewBufferString(`{"title":"Binary Search","level":1}`))
+	hintRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(hintRec, hintReq)
+	if hintRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/hints status = %d, body = %s", hintRec.Code, hintRec.Body.String())
+	}
+
+	// 8. Delete attempt.
 	delReq := httptest.NewRequest(http.MethodDelete, "/api/attempts/1", nil)
 	delRec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(delRec, delReq)

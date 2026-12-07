@@ -71,6 +71,7 @@ type Attempt struct {
 	FailedCode   string       `json:"failed_code"`
 	FinalCode    string       `json:"final_code"`
 	Notes        string       `json:"notes"`
+	HintLevel    int          `json:"hint_level"`
 	Patterns     []string     `json:"patterns"`
 	StuckEvents  []StuckEvent `json:"stuck_events"`
 	Analyses     []AIAnalysis `json:"analyses"`
@@ -97,6 +98,7 @@ type CreateAttemptInput struct {
 	FailedCode    string            `json:"failed_code"`
 	FinalCode     string            `json:"final_code"`
 	Notes         string            `json:"notes"`
+	HintLevel     int               `json:"hint_level"`
 	Patterns      []string          `json:"patterns"`
 	StuckEvents   []StuckEventInput `json:"stuck_events"`
 }
@@ -116,6 +118,7 @@ type UpdateAttemptInput struct {
 	FailedCode    *string  `json:"failed_code"`
 	FinalCode     *string  `json:"final_code"`
 	Notes         *string  `json:"notes"`
+	HintLevel     *int     `json:"hint_level"`
 	Patterns      []string `json:"patterns"`
 }
 
@@ -295,5 +298,82 @@ type AIAnalysis struct {
 	Model       string                 `json:"model"`
 	UserVerdict *AnalysisVerdict       `json:"user_verdict"`
 	CreatedAt   time.Time              `json:"created_at"`
+}
+
+type SimilarAttempt struct {
+	AttemptID    int64     `json:"attempt_id"`
+	ProblemTitle string    `json:"problem_title"`
+	Outcome      string    `json:"outcome"`
+	MistakeType  string    `json:"mistake_type"`
+	Click        string    `json:"click"`
+	StuckReason  string    `json:"stuck_reason"`
+	Patterns     []string  `json:"patterns"`
+	Score        float64   `json:"score"`
+	Reasons      []string  `json:"reasons"`
+	StartedAt    time.Time `json:"started_at"`
+}
+
+type SimilarSearchInput struct {
+	Click         string   `json:"click"`
+	StuckReason   string   `json:"stuck_reason"`
+	FirstInstinct string   `json:"first_instinct"`
+	MistakeType   string   `json:"mistake_type"`
+	Patterns      []string `json:"patterns"`
+	ExcludeID     int64    `json:"exclude_id"`
+}
+
+type ReportExampleAttempt struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+}
+
+type ReportRecurringMistake struct {
+	MistakeType     string                 `json:"mistake_type"`
+	Explanation     string                 `json:"explanation"`
+	ExampleAttempts []ReportExampleAttempt `json:"example_attempts"`
+}
+
+type ReportWeakPattern struct {
+	Pattern   string `json:"pattern"`
+	Diagnosis string `json:"diagnosis"`
+}
+
+type ReportPracticeSuggestion struct {
+	FocusArea string `json:"focus_area"`
+	Action    string `json:"action"`
+	Goal      string `json:"goal"`
+}
+
+type AggregateReportResult struct {
+	Summary                 string                     `json:"summary"`
+	TopRecurringMistakes    []ReportRecurringMistake   `json:"top_recurring_mistakes"`
+	WeakPatterns            []ReportWeakPattern        `json:"weak_patterns"`
+	PracticeRecommendations []ReportPracticeSuggestion `json:"practice_recommendations"`
+	PromptVersion           string                     `json:"prompt_version,omitempty"`
+}
+
+type AggregateReport struct {
+	ID        int64                 `json:"id"`
+	Kind      string                `json:"kind"`
+	Result    AggregateReportResult `json:"result"`
+	Model     string                `json:"model"`
+	CreatedAt time.Time             `json:"created_at"`
+}
+
+type HintRequest struct {
+	Title         string   `json:"title"`
+	URL           string   `json:"url"`
+	Difficulty    string   `json:"difficulty"`
+	FirstInstinct string   `json:"first_instinct"`
+	StuckReason   string   `json:"stuck_reason"`
+	Level         int      `json:"level"`
+	PreviousHints []string `json:"previous_hints"`
+}
+
+type HintResponse struct {
+	Level int    `json:"level"`
+	Label string `json:"label"`
+	Hint  string `json:"hint"`
+	Model string `json:"model"`
 }
 
