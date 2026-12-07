@@ -140,6 +140,7 @@ func (s *Store) ListDueReviews(ctx context.Context, now time.Time, includeAll bo
 		a.Notes = notes.String
 		a.Patterns = []string{}
 		a.StuckEvents = []model.StuckEvent{}
+		a.Analyses = []model.AIAnalysis{}
 
 		cards = append(cards, card)
 		attempts = append(attempts, a)

@@ -73,6 +73,7 @@ type Attempt struct {
 	Notes        string       `json:"notes"`
 	Patterns     []string     `json:"patterns"`
 	StuckEvents  []StuckEvent `json:"stuck_events"`
+	Analyses     []AIAnalysis `json:"analyses"`
 }
 
 type StuckEventInput struct {
@@ -250,5 +251,49 @@ type InsightsReport struct {
 	RepeatStruggleProblems []StruggleProblem      `json:"repeat_struggle_problems"`
 	Miscalibrated          []MiscalibratedAttempt `json:"miscalibrated"`
 	SameMistakeAgain       []SameMistakeCluster   `json:"same_mistake_again"`
+}
+
+var ValidBugClasses = []string{
+	"off_by_one",
+	"wrong_init",
+	"mutation_during_iteration",
+	"missed_edge_case",
+	"wrong_data_structure",
+	"logic_error",
+	"none",
+}
+
+type ClickQuality struct {
+	Specific bool   `json:"specific"`
+	Feedback string `json:"feedback"`
+}
+
+type AttemptAnalysisResult struct {
+	SuggestedMistakeType string       `json:"suggested_mistake_type"`
+	RootCause            string       `json:"root_cause"`
+	BugClass             string       `json:"bug_class"`
+	ClickQuality         ClickQuality `json:"click_quality"`
+	FailingInput         *string      `json:"failing_input"`
+	Confidence           float64      `json:"confidence"`
+	PromptVersion        string       `json:"prompt_version,omitempty"`
+}
+
+type AnalysisVerdict struct {
+	Status         string    `json:"status"` // "confirmed" | "overridden"
+	MistakeType    string    `json:"mistake_type,omitempty"`
+	BugClass       string    `json:"bug_class,omitempty"`
+	Note           string    `json:"note,omitempty"`
+	ApplyToAttempt bool      `json:"apply_to_attempt,omitempty"`
+	DecidedAt      time.Time `json:"decided_at"`
+}
+
+type AIAnalysis struct {
+	ID          int64                  `json:"id"`
+	AttemptID   *int64                 `json:"attempt_id"`
+	Kind        string                 `json:"kind"`
+	Result      AttemptAnalysisResult  `json:"result"`
+	Model       string                 `json:"model"`
+	UserVerdict *AnalysisVerdict       `json:"user_verdict"`
+	CreatedAt   time.Time              `json:"created_at"`
 }
 

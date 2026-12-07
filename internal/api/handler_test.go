@@ -2,14 +2,31 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"dsa-tracker/internal/ai"
 	"dsa-tracker/internal/db"
 	"dsa-tracker/internal/model"
 )
+
+type stubAnalyzer struct{}
+
+func (stubAnalyzer) Enabled() bool     { return true }
+func (stubAnalyzer) ModelName() string { return "stub-claude" }
+func (stubAnalyzer) AnalyzeAttempt(ctx context.Context, req ai.AnalyzeRequest) (*model.AttemptAnalysisResult, string, error) {
+	return &model.AttemptAnalysisResult{
+		SuggestedMistakeType: "Implementation bug",
+		RootCause:            "Off by one on loop termination.",
+		BugClass:             "off_by_one",
+		ClickQuality:         model.ClickQuality{Specific: true, Feedback: "Clear boundary condition."},
+		Confidence:           0.91,
+		PromptVersion:        ai.PromptVersion,
+	}, "stub-claude", nil
+}
 
 func newTestServer(t *testing.T) (*Server, func()) {
 	t.Helper()
@@ -17,7 +34,7 @@ func newTestServer(t *testing.T) (*Server, func()) {
 	if err != nil {
 		t.Fatalf("open memory db: %v", err)
 	}
-	srv := NewServer(db.NewStore(conn), nil)
+	srv := NewServerWithAI(db.NewStore(conn), nil, stubAnalyzer{}, nil)
 	return srv, func() { _ = conn.Close() }
 }
 
@@ -114,7 +131,29 @@ func TestAttemptAPILifecycle(t *testing.T) {
 		t.Fatalf("expected 1 total attempt in insights, got %+v", insResp.Summary)
 	}
 
-	// 6. Delete attempt.
+	// 6. AI analyze and verdict endpoints.
+	anReq := httptest.NewRequest(http.MethodPost, "/api/attempts/1/analyze", nil)
+	anRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(anRec, anReq)
+	if anRec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/attempts/1/analyze status = %d, body = %s", anRec.Code, anRec.Body.String())
+	}
+	var anResp model.AIAnalysis
+	if err := json.NewDecoder(anRec.Body).Decode(&anResp); err != nil {
+		t.Fatalf("decode analysis: %v", err)
+	}
+	if anResp.Result.BugClass != "off_by_one" || !anResp.Result.ClickQuality.Specific {
+		t.Fatalf("unexpected analysis: %+v", anResp)
+	}
+
+	verReq := httptest.NewRequest(http.MethodPost, "/api/analyses/1/verdict", bytes.NewBufferString(`{"status":"confirmed"}`))
+	verRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(verRec, verReq)
+	if verRec.Code != http.StatusOK {
+		t.Fatalf("POST /api/analyses/1/verdict status = %d, body = %s", verRec.Code, verRec.Body.String())
+	}
+
+	// 7. Delete attempt.
 	delReq := httptest.NewRequest(http.MethodDelete, "/api/attempts/1", nil)
 	delRec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(delRec, delReq)

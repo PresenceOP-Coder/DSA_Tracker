@@ -9,21 +9,30 @@ import (
 	"strings"
 	"time"
 
+	"dsa-tracker/internal/ai"
 	"dsa-tracker/internal/db"
 	"dsa-tracker/internal/meta"
 	"dsa-tracker/internal/model"
 )
 
 type Server struct {
-	store     *db.Store
-	staticFS  fs.FS
-	mux       *http.ServeMux
+	store    *db.Store
+	staticFS fs.FS
+	analyzer ai.Analyzer
+	worker   *ai.Worker
+	mux      *http.ServeMux
 }
 
 func NewServer(store *db.Store, staticFS fs.FS) *Server {
+	return NewServerWithAI(store, staticFS, nil, nil)
+}
+
+func NewServerWithAI(store *db.Store, staticFS fs.FS, analyzer ai.Analyzer, worker *ai.Worker) *Server {
 	s := &Server{
 		store:    store,
 		staticFS: staticFS,
+		analyzer: analyzer,
+		worker:   worker,
 		mux:      http.NewServeMux(),
 	}
 	s.routes()
@@ -50,6 +59,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/reviews/due", s.handleListDueReviews)
 	s.mux.HandleFunc("POST /api/reviews/{id}/answer", s.handleAnswerReview)
 	s.mux.HandleFunc("GET /api/insights", s.handleGetInsights)
+	s.mux.HandleFunc("POST /api/attempts/{id}/analyze", s.handleAnalyzeAttempt)
+	s.mux.HandleFunc("POST /api/analyses/{id}/verdict", s.handleSetVerdict)
 
 	if s.staticFS != nil {
 		s.mux.HandleFunc("/", s.handleSPA)
@@ -71,7 +82,16 @@ func parseID(r *http.Request) (int64, error) {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	aiEnabled := s.analyzer != nil && s.analyzer.Enabled()
+	aiModel := ""
+	if aiEnabled {
+		aiModel = s.analyzer.ModelName()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":     "ok",
+		"ai_enabled": aiEnabled,
+		"ai_model":   aiModel,
+	})
 }
 
 func (s *Server) handleTaxonomy(w http.ResponseWriter, r *http.Request) {
@@ -125,6 +145,9 @@ func (s *Server) handleCreateAttempt(w http.ResponseWriter, r *http.Request) {
 		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if s.worker != nil {
+		s.worker.Enqueue(attempt.ID)
 	}
 	writeJSON(w, http.StatusCreated, attempt)
 }
@@ -277,6 +300,55 @@ func (s *Server) handleGetInsights(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, report)
+}
+
+func (s *Server) handleAnalyzeAttempt(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid attempt id")
+		return
+	}
+	if s.analyzer == nil || !s.analyzer.Enabled() {
+		writeError(w, http.StatusServiceUnavailable, "ANTHROPIC_API_KEY is not configured on the server")
+		return
+	}
+
+	analysis, err := ai.AnalyzeAndSave(r.Context(), s.analyzer, s.store, id)
+	if err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "attempt not found")
+			return
+		}
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, analysis)
+}
+
+func (s *Server) handleSetVerdict(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid analysis id")
+		return
+	}
+	var in db.VerdictInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	updated, err := s.store.SetAnalysisVerdict(r.Context(), id, in)
+	if err != nil {
+		switch {
+		case errors.Is(err, db.ErrNotFound):
+			writeError(w, http.StatusNotFound, "analysis not found")
+		case errors.Is(err, db.ErrValidation):
+			writeError(w, http.StatusBadRequest, err.Error())
+		default:
+			writeError(w, http.StatusInternalServerError, err.Error())
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
 }
 
 func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {

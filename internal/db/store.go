@@ -285,6 +285,7 @@ func scanAttemptRow(scanner interface{ Scan(...any) error }) (model.Attempt, err
 	a.Notes = notes.String
 	a.Patterns = []string{}
 	a.StuckEvents = []model.StuckEvent{}
+	a.Analyses = []model.AIAnalysis{}
 	return a, nil
 }
 
@@ -349,7 +350,33 @@ func (s *Store) hydrateAttempts(ctx context.Context, attempts []model.Attempt) e
 			attempts[idx].StuckEvents = append(attempts[idx].StuckEvents, ev)
 		}
 	}
-	return sRows.Err()
+	if err := sRows.Err(); err != nil {
+		return err
+	}
+
+	aRows, err := s.db.QueryContext(ctx,
+		fmt.Sprintf(`SELECT id, attempt_id, kind, result_json, model, user_verdict, created_at
+			FROM ai_analyses
+			WHERE attempt_id IN (%s)
+			ORDER BY created_at DESC, id DESC`, inClause),
+		args...,
+	)
+	if err != nil {
+		return err
+	}
+	defer aRows.Close()
+	for aRows.Next() {
+		an, err := scanAnalysisRow(aRows)
+		if err != nil {
+			return err
+		}
+		if an.AttemptID != nil {
+			if idx, ok := idxByID[*an.AttemptID]; ok {
+				attempts[idx].Analyses = append(attempts[idx].Analyses, an)
+			}
+		}
+	}
+	return aRows.Err()
 }
 
 func (s *Store) GetAttempt(ctx context.Context, id int64) (*model.Attempt, error) {

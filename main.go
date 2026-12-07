@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	"dsa-tracker/internal/ai"
 	"dsa-tracker/internal/api"
 	"dsa-tracker/internal/db"
 )
@@ -42,7 +43,17 @@ func main() {
 	}
 
 	store := db.NewStore(conn)
-	srv := api.NewServer(store, staticFS)
+	analyzer := ai.NewClaudeClientFromEnv()
+	var worker *ai.Worker
+	if analyzer.Enabled() {
+		worker = ai.NewWorker(analyzer, store, 64)
+		defer worker.Close()
+		log.Printf("AI analysis worker enabled (model: %s)", analyzer.ModelName())
+	} else {
+		log.Printf("AI analysis disabled (set ANTHROPIC_API_KEY to enable)")
+	}
+
+	srv := api.NewServerWithAI(store, staticFS, analyzer, worker)
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
