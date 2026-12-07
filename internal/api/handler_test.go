@@ -1,0 +1,87 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"dsa-tracker/internal/db"
+	"dsa-tracker/internal/model"
+)
+
+func newTestServer(t *testing.T) (*Server, func()) {
+	t.Helper()
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open memory db: %v", err)
+	}
+	srv := NewServer(db.NewStore(conn), nil)
+	return srv, func() { _ = conn.Close() }
+}
+
+func TestAttemptAPILifecycle(t *testing.T) {
+	srv, cleanup := newTestServer(t)
+	defer cleanup()
+
+	// 1. Create attempt with URL auto-fill for title/platform.
+	body := `{
+		"url": "https://leetcode.com/problems/binary-search/",
+		"difficulty": "Easy",
+		"outcome": "solo",
+		"click": "Use l <= r when searching inclusive bounds",
+		"mistake_type": "Implementation bug",
+		"patterns": ["Binary Search"]
+	}`
+	req := httptest.NewRequest(http.MethodPost, "/api/attempts", bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/attempts status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	var created model.Attempt
+	if err := json.NewDecoder(rec.Body).Decode(&created); err != nil {
+		t.Fatalf("decode created attempt: %v", err)
+	}
+	if created.Problem.Platform != "LeetCode" || created.Problem.Title != "Binary Search" {
+		t.Fatalf("unexpected auto-filled problem: %+v", created.Problem)
+	}
+
+	// 2. Add stuck event.
+	stuckReq := httptest.NewRequest(http.MethodPost, "/api/attempts/1/stuck", bytes.NewBufferString(`{"at_sec":125,"note":"Infinite loop on l=mid"}`))
+	stuckRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(stuckRec, stuckReq)
+	if stuckRec.Code != http.StatusCreated {
+		t.Fatalf("POST stuck status = %d, body = %s", stuckRec.Code, stuckRec.Body.String())
+	}
+
+	// 3. List attempts filtered by difficulty.
+	listReq := httptest.NewRequest(http.MethodGet, "/api/attempts?difficulty=Easy", nil)
+	listRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(listRec, listReq)
+	if listRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/attempts status = %d", listRec.Code)
+	}
+
+	var listResp struct {
+		Attempts []model.Attempt `json:"attempts"`
+	}
+	if err := json.NewDecoder(listRec.Body).Decode(&listResp); err != nil {
+		t.Fatalf("decode list: %v", err)
+	}
+	if len(listResp.Attempts) != 1 || len(listResp.Attempts[0].StuckEvents) != 1 {
+		t.Fatalf("unexpected list response: %+v", listResp)
+	}
+
+	// 4. Delete attempt.
+	delReq := httptest.NewRequest(http.MethodDelete, "/api/attempts/1", nil)
+	delRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(delRec, delReq)
+	if delRec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE status = %d", delRec.Code)
+	}
+}

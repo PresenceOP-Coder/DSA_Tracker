@@ -1,0 +1,254 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"dsa-tracker/internal/db"
+	"dsa-tracker/internal/meta"
+	"dsa-tracker/internal/model"
+)
+
+type Server struct {
+	store     *db.Store
+	staticFS  fs.FS
+	mux       *http.ServeMux
+}
+
+func NewServer(store *db.Store, staticFS fs.FS) *Server {
+	s := &Server{
+		store:    store,
+		staticFS: staticFS,
+		mux:      http.NewServeMux(),
+	}
+	s.routes()
+	return s
+}
+
+func (s *Server) Handler() http.Handler {
+	return s.mux
+}
+
+func (s *Server) routes() {
+	s.mux.HandleFunc("GET /api/health", s.handleHealth)
+	s.mux.HandleFunc("GET /api/taxonomy", s.handleTaxonomy)
+	s.mux.HandleFunc("GET /api/patterns", s.handleListPatterns)
+	s.mux.HandleFunc("GET /api/meta/parse", s.handleParseMeta)
+
+	s.mux.HandleFunc("POST /api/attempts", s.handleCreateAttempt)
+	s.mux.HandleFunc("GET /api/attempts", s.handleListAttempts)
+	s.mux.HandleFunc("GET /api/attempts/{id}", s.handleGetAttempt)
+	s.mux.HandleFunc("PATCH /api/attempts/{id}", s.handleUpdateAttempt)
+	s.mux.HandleFunc("DELETE /api/attempts/{id}", s.handleDeleteAttempt)
+	s.mux.HandleFunc("POST /api/attempts/{id}/stuck", s.handleAddStuckEvent)
+
+	if s.staticFS != nil {
+		s.mux.HandleFunc("/", s.handleSPA)
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, data any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(data)
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func parseID(r *http.Request) (int64, error) {
+	return strconv.ParseInt(r.PathValue("id"), 10, 64)
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleTaxonomy(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"mistake_types": model.MistakeTaxonomy,
+		"outcomes":      []string{"solo", "hint", "saw_solution", "gave_up"},
+		"difficulties":  []string{"Easy", "Medium", "Hard"},
+	})
+}
+
+func (s *Server) handleListPatterns(w http.ResponseWriter, r *http.Request) {
+	patterns, err := s.store.ListPatterns(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"patterns": patterns})
+}
+
+func (s *Server) handleParseMeta(w http.ResponseWriter, r *http.Request) {
+	rawURL := r.URL.Query().Get("url")
+	if strings.TrimSpace(rawURL) == "" {
+		writeError(w, http.StatusBadRequest, "url query parameter is required")
+		return
+	}
+	parsed := meta.ParseURL(r.Context(), rawURL, true)
+	writeJSON(w, http.StatusOK, parsed)
+}
+
+func (s *Server) handleCreateAttempt(w http.ResponseWriter, r *http.Request) {
+	var in model.CreateAttemptInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	if in.URL != "" && (in.Title == "" || in.Platform == "") {
+		parsed := meta.ParseURL(r.Context(), in.URL, false)
+		if in.Platform == "" {
+			in.Platform = parsed.Platform
+		}
+		if in.Title == "" {
+			in.Title = parsed.Title
+		}
+	}
+
+	attempt, err := s.store.CreateAttempt(r.Context(), in)
+	if err != nil {
+		if errors.Is(err, db.ErrValidation) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, attempt)
+}
+
+func (s *Server) handleListAttempts(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	offset, _ := strconv.Atoi(q.Get("offset"))
+
+	attempts, err := s.store.ListAttempts(r.Context(), model.AttemptFilter{
+		Query:       q.Get("q"),
+		Pattern:     q.Get("pattern"),
+		MistakeType: q.Get("mistake_type"),
+		Outcome:     q.Get("outcome"),
+		Difficulty:  q.Get("difficulty"),
+		Limit:       limit,
+		Offset:      offset,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"attempts": attempts})
+}
+
+func (s *Server) handleGetAttempt(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid attempt id")
+		return
+	}
+	attempt, err := s.store.GetAttempt(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "attempt not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, attempt)
+}
+
+func (s *Server) handleUpdateAttempt(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid attempt id")
+		return
+	}
+	var in model.UpdateAttemptInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	attempt, err := s.store.UpdateAttempt(r.Context(), id, in)
+	if err != nil {
+		switch {
+		case errors.Is(err, db.ErrNotFound):
+			writeError(w, http.StatusNotFound, "attempt not found")
+		case errors.Is(err, db.ErrValidation):
+			writeError(w, http.StatusBadRequest, err.Error())
+		default:
+			writeError(w, http.StatusInternalServerError, err.Error())
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, attempt)
+}
+
+func (s *Server) handleDeleteAttempt(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid attempt id")
+		return
+	}
+	if err := s.store.DeleteAttempt(r.Context(), id); err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "attempt not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleAddStuckEvent(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid attempt id")
+		return
+	}
+	var in model.StuckEventInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	ev, err := s.store.AddStuckEvent(r.Context(), id, in)
+	if err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "attempt not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, ev)
+}
+
+func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/") {
+		writeError(w, http.StatusNotFound, "endpoint not found")
+		return
+	}
+
+	path := strings.TrimPrefix(r.URL.Path, "/")
+	if path != "" {
+		if f, err := s.staticFS.Open(path); err == nil {
+			_ = f.Close()
+			http.FileServerFS(s.staticFS).ServeHTTP(w, r)
+			return
+		}
+	}
+
+	indexBytes, err := fs.ReadFile(s.staticFS, "index.html")
+	if err != nil {
+		http.Error(w, "frontend assets not built", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(indexBytes)
+}

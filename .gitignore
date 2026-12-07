@@ -1,0 +1,11 @@
+# Build artifacts & local data
+data/
+*.db
+*.db-wal
+*.db-shm
+dsa-tracker.exe
+dsa-tracker
+
+# Frontend dependencies & local Vite build cache
+web/node_modules/
+!web/dist/

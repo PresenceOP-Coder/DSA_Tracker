@@ -1,0 +1,657 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"dsa-tracker/internal/model"
+)
+
+var (
+	ErrNotFound   = errors.New("not found")
+	ErrValidation = errors.New("validation error")
+)
+
+type Store struct {
+	db *sql.DB
+}
+
+func NewStore(db *sql.DB) *Store {
+	return &Store{db: db}
+}
+
+func nullString(s string) sql.NullString {
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: trimmed, Valid: true}
+}
+
+func nullInt(v *int) sql.NullInt64 {
+	if v == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: int64(*v), Valid: true}
+}
+
+func validateCreateInput(in *model.CreateAttemptInput) error {
+	in.Title = strings.TrimSpace(in.Title)
+	in.Platform = strings.TrimSpace(in.Platform)
+	in.URL = strings.TrimSpace(in.URL)
+	in.Difficulty = strings.TrimSpace(in.Difficulty)
+	in.Outcome = strings.TrimSpace(in.Outcome)
+	in.Click = strings.TrimSpace(in.Click)
+	in.MistakeType = strings.TrimSpace(in.MistakeType)
+
+	if in.Title == "" {
+		return fmt.Errorf("%w: title is required", ErrValidation)
+	}
+	if !model.ValidOutcomes[in.Outcome] {
+		return fmt.Errorf("%w: invalid outcome %q", ErrValidation, in.Outcome)
+	}
+	if in.Click == "" {
+		return fmt.Errorf("%w: click (key insight) is required", ErrValidation)
+	}
+	if !model.IsValidMistakeType(in.MistakeType) {
+		return fmt.Errorf("%w: invalid mistake_type %q", ErrValidation, in.MistakeType)
+	}
+	if in.Confidence != nil && (*in.Confidence < 1 || *in.Confidence > 5) {
+		return fmt.Errorf("%w: confidence must be between 1 and 5", ErrValidation)
+	}
+	if in.DurationSec != nil && *in.DurationSec < 0 {
+		return fmt.Errorf("%w: duration_sec must be non-negative", ErrValidation)
+	}
+	return nil
+}
+
+func (s *Store) upsertProblemTx(ctx context.Context, tx *sql.Tx, platform, title, url, difficulty string, now time.Time) (int64, error) {
+	if url != "" {
+		var id int64
+		var curPlatform, curDifficulty sql.NullString
+		err := tx.QueryRowContext(ctx,
+			`SELECT id, platform, difficulty FROM problems WHERE url = ?`, url,
+		).Scan(&id, &curPlatform, &curDifficulty)
+		if err == nil {
+			// Fill any missing metadata without clobbering existing values.
+			if (!curPlatform.Valid || curPlatform.String == "") && platform != "" {
+				if _, err := tx.ExecContext(ctx, `UPDATE problems SET platform = ? WHERE id = ?`, platform, id); err != nil {
+					return 0, err
+				}
+			}
+			if (!curDifficulty.Valid || curDifficulty.String == "") && difficulty != "" {
+				if _, err := tx.ExecContext(ctx, `UPDATE problems SET difficulty = ? WHERE id = ?`, difficulty, id); err != nil {
+					return 0, err
+				}
+			}
+			return id, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return 0, err
+		}
+	} else {
+		var id int64
+		err := tx.QueryRowContext(ctx,
+			`SELECT id FROM problems WHERE url IS NULL AND LOWER(title) = LOWER(?) AND LOWER(COALESCE(platform, '')) = LOWER(?)`,
+			title, platform,
+		).Scan(&id)
+		if err == nil {
+			return id, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return 0, err
+		}
+	}
+
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO problems (platform, title, url, difficulty, created_at) VALUES (?, ?, ?, ?, ?)`,
+		nullString(platform), title, nullString(url), nullString(difficulty), now.UTC(),
+	)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+func (s *Store) replacePatternsTx(ctx context.Context, tx *sql.Tx, attemptID int64, rawPatterns []string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM attempt_patterns WHERE attempt_id = ?`, attemptID); err != nil {
+		return err
+	}
+	seen := make(map[string]bool)
+	for _, raw := range rawPatterns {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+		key := strings.ToLower(name)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+
+		var patternID int64
+		err := tx.QueryRowContext(ctx, `SELECT id FROM patterns WHERE LOWER(name) = LOWER(?)`, name).Scan(&patternID)
+		if errors.Is(err, sql.ErrNoRows) {
+			res, err := tx.ExecContext(ctx, `INSERT INTO patterns (name) VALUES (?)`, name)
+			if err != nil {
+				return err
+			}
+			patternID, err = res.LastInsertId()
+			if err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
+
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR IGNORE INTO attempt_patterns (attempt_id, pattern_id) VALUES (?, ?)`,
+			attemptID, patternID,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) CreateAttempt(ctx context.Context, in model.CreateAttemptInput) (*model.Attempt, error) {
+	if err := validateCreateInput(&in); err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+	startedAt := now
+	if in.StartedAt != nil && !in.StartedAt.IsZero() {
+		startedAt = in.StartedAt.UTC()
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	problemID, err := s.upsertProblemTx(ctx, tx, in.Platform, in.Title, in.URL, in.Difficulty, now)
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO attempts (
+			problem_id, started_at, duration_sec, outcome,
+			first_instinct, stuck_reason, click, mistake_type,
+			confidence, failed_code, final_code, notes
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		problemID,
+		startedAt,
+		nullInt(in.DurationSec),
+		in.Outcome,
+		nullString(in.FirstInstinct),
+		nullString(in.StuckReason),
+		in.Click,
+		nullString(in.MistakeType),
+		nullInt(in.Confidence),
+		nullString(in.FailedCode),
+		nullString(in.FinalCode),
+		nullString(in.Notes),
+	)
+	if err != nil {
+		return nil, err
+	}
+	attemptID, err := res.LastInsertId()
+	if err != nil {
+		return nil, err
+	}
+
+	for _, ev := range in.StuckEvents {
+		atSec := ev.AtSec
+		if atSec < 0 {
+			atSec = 0
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO stuck_events (attempt_id, at_sec, note) VALUES (?, ?, ?)`,
+			attemptID, atSec, nullString(ev.Note),
+		); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := s.replacePatternsTx(ctx, tx, attemptID, in.Patterns); err != nil {
+		return nil, err
+	}
+
+	// Create initial SM-2 review card due 1 day after logging.
+	dueAt := now.Add(24 * time.Hour)
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO reviews (attempt_id, due_at, interval_days, ease, repetitions) VALUES (?, ?, 0, 2.5, 0)`,
+		attemptID, dueAt,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	return s.GetAttempt(ctx, attemptID)
+}
+
+func scanAttemptRow(scanner interface{ Scan(...any) error }) (model.Attempt, error) {
+	var a model.Attempt
+	var (
+		pPlatform   sql.NullString
+		pURL        sql.NullString
+		pDifficulty sql.NullString
+		durSec      sql.NullInt64
+		instinct    sql.NullString
+		stuckReason sql.NullString
+		mistakeType sql.NullString
+		confidence  sql.NullInt64
+		failedCode  sql.NullString
+		finalCode   sql.NullString
+		notes       sql.NullString
+	)
+
+	err := scanner.Scan(
+		&a.ID, &a.ProblemID, &a.StartedAt, &durSec, &a.Outcome,
+		&instinct, &stuckReason, &a.Click, &mistakeType, &confidence,
+		&failedCode, &finalCode, &notes,
+		&a.Problem.ID, &pPlatform, &a.Problem.Title, &pURL, &pDifficulty, &a.Problem.CreatedAt,
+	)
+	if err != nil {
+		return a, err
+	}
+
+	a.Problem.Platform = pPlatform.String
+	a.Problem.URL = pURL.String
+	a.Problem.Difficulty = pDifficulty.String
+	if durSec.Valid {
+		v := int(durSec.Int64)
+		a.DurationSec = &v
+	}
+	a.FirstInstinct = instinct.String
+	a.StuckReason = stuckReason.String
+	a.MistakeType = mistakeType.String
+	if confidence.Valid {
+		v := int(confidence.Int64)
+		a.Confidence = &v
+	}
+	a.FailedCode = failedCode.String
+	a.FinalCode = finalCode.String
+	a.Notes = notes.String
+	a.Patterns = []string{}
+	a.StuckEvents = []model.StuckEvent{}
+	return a, nil
+}
+
+func (s *Store) hydrateAttempts(ctx context.Context, attempts []model.Attempt) error {
+	if len(attempts) == 0 {
+		return nil
+	}
+
+	idxByID := make(map[int64]int, len(attempts))
+	placeholders := make([]string, len(attempts))
+	args := make([]any, len(attempts))
+	for i, a := range attempts {
+		idxByID[a.ID] = i
+		placeholders[i] = "?"
+		args[i] = a.ID
+	}
+	inClause := strings.Join(placeholders, ",")
+
+	pRows, err := s.db.QueryContext(ctx,
+		fmt.Sprintf(`SELECT ap.attempt_id, pat.name
+			FROM attempt_patterns ap
+			JOIN patterns pat ON pat.id = ap.pattern_id
+			WHERE ap.attempt_id IN (%s)
+			ORDER BY pat.name ASC`, inClause),
+		args...,
+	)
+	if err != nil {
+		return err
+	}
+	defer pRows.Close()
+	for pRows.Next() {
+		var aid int64
+		var name string
+		if err := pRows.Scan(&aid, &name); err != nil {
+			return err
+		}
+		if idx, ok := idxByID[aid]; ok {
+			attempts[idx].Patterns = append(attempts[idx].Patterns, name)
+		}
+	}
+	if err := pRows.Err(); err != nil {
+		return err
+	}
+
+	sRows, err := s.db.QueryContext(ctx,
+		fmt.Sprintf(`SELECT id, attempt_id, at_sec, COALESCE(note, '')
+			FROM stuck_events
+			WHERE attempt_id IN (%s)
+			ORDER BY at_sec ASC, id ASC`, inClause),
+		args...,
+	)
+	if err != nil {
+		return err
+	}
+	defer sRows.Close()
+	for sRows.Next() {
+		var ev model.StuckEvent
+		if err := sRows.Scan(&ev.ID, &ev.AttemptID, &ev.AtSec, &ev.Note); err != nil {
+			return err
+		}
+		if idx, ok := idxByID[ev.AttemptID]; ok {
+			attempts[idx].StuckEvents = append(attempts[idx].StuckEvents, ev)
+		}
+	}
+	return sRows.Err()
+}
+
+func (s *Store) GetAttempt(ctx context.Context, id int64) (*model.Attempt, error) {
+	row := s.db.QueryRowContext(ctx,
+		`SELECT a.id, a.problem_id, a.started_at, a.duration_sec, a.outcome,
+			a.first_instinct, a.stuck_reason, a.click, a.mistake_type, a.confidence,
+			a.failed_code, a.final_code, a.notes,
+			p.id, p.platform, p.title, p.url, p.difficulty, p.created_at
+		FROM attempts a
+		JOIN problems p ON p.id = a.problem_id
+		WHERE a.id = ?`, id,
+	)
+	a, err := scanAttemptRow(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	list := []model.Attempt{a}
+	if err := s.hydrateAttempts(ctx, list); err != nil {
+		return nil, err
+	}
+	return &list[0], nil
+}
+
+func (s *Store) ListAttempts(ctx context.Context, f model.AttemptFilter) ([]model.Attempt, error) {
+	var where []string
+	var args []any
+
+	if q := strings.TrimSpace(f.Query); q != "" {
+		like := "%" + q + "%"
+		where = append(where, `(
+			p.title LIKE ? COLLATE NOCASE OR
+			COALESCE(p.platform, '') LIKE ? COLLATE NOCASE OR
+			COALESCE(a.first_instinct, '') LIKE ? COLLATE NOCASE OR
+			COALESCE(a.stuck_reason, '') LIKE ? COLLATE NOCASE OR
+			a.click LIKE ? COLLATE NOCASE OR
+			COALESCE(a.notes, '') LIKE ? COLLATE NOCASE OR
+			EXISTS (
+				SELECT 1 FROM attempt_patterns ap2
+				JOIN patterns pat2 ON pat2.id = ap2.pattern_id
+				WHERE ap2.attempt_id = a.id AND pat2.name LIKE ? COLLATE NOCASE
+			)
+		)`)
+		args = append(args, like, like, like, like, like, like, like)
+	}
+	if pat := strings.TrimSpace(f.Pattern); pat != "" {
+		where = append(where, `EXISTS (
+			SELECT 1 FROM attempt_patterns ap
+			JOIN patterns pat ON pat.id = ap.pattern_id
+			WHERE ap.attempt_id = a.id AND LOWER(pat.name) = LOWER(?)
+		)`)
+		args = append(args, pat)
+	}
+	if mt := strings.TrimSpace(f.MistakeType); mt != "" {
+		where = append(where, `a.mistake_type = ?`)
+		args = append(args, mt)
+	}
+	if out := strings.TrimSpace(f.Outcome); out != "" {
+		where = append(where, `a.outcome = ?`)
+		args = append(args, out)
+	}
+	if diff := strings.TrimSpace(f.Difficulty); diff != "" {
+		where = append(where, `LOWER(COALESCE(p.difficulty, '')) = LOWER(?)`)
+		args = append(args, diff)
+	}
+
+	query := `SELECT a.id, a.problem_id, a.started_at, a.duration_sec, a.outcome,
+		a.first_instinct, a.stuck_reason, a.click, a.mistake_type, a.confidence,
+		a.failed_code, a.final_code, a.notes,
+		p.id, p.platform, p.title, p.url, p.difficulty, p.created_at
+	FROM attempts a
+	JOIN problems p ON p.id = a.problem_id`
+
+	if len(where) > 0 {
+		query += " WHERE " + strings.Join(where, " AND ")
+	}
+	query += " ORDER BY a.started_at DESC, a.id DESC"
+
+	limit := f.Limit
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	query += fmt.Sprintf(" LIMIT %d", limit)
+	if f.Offset > 0 {
+		query += fmt.Sprintf(" OFFSET %d", f.Offset)
+	}
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	attempts := []model.Attempt{}
+	for rows.Next() {
+		a, err := scanAttemptRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		attempts = append(attempts, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	if err := s.hydrateAttempts(ctx, attempts); err != nil {
+		return nil, err
+	}
+	return attempts, nil
+}
+
+func (s *Store) UpdateAttempt(ctx context.Context, id int64, in model.UpdateAttemptInput) (*model.Attempt, error) {
+	existing, err := s.GetAttempt(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	if in.Outcome != nil {
+		v := strings.TrimSpace(*in.Outcome)
+		if !model.ValidOutcomes[v] {
+			return nil, fmt.Errorf("%w: invalid outcome %q", ErrValidation, v)
+		}
+		existing.Outcome = v
+	}
+	if in.Click != nil {
+		v := strings.TrimSpace(*in.Click)
+		if v == "" {
+			return nil, fmt.Errorf("%w: click cannot be empty", ErrValidation)
+		}
+		existing.Click = v
+	}
+	if in.MistakeType != nil {
+		v := strings.TrimSpace(*in.MistakeType)
+		if !model.IsValidMistakeType(v) {
+			return nil, fmt.Errorf("%w: invalid mistake_type %q", ErrValidation, v)
+		}
+		existing.MistakeType = v
+	}
+	if in.Confidence != nil {
+		if *in.Confidence < 1 || *in.Confidence > 5 {
+			return nil, fmt.Errorf("%w: confidence must be between 1 and 5", ErrValidation)
+		}
+		existing.Confidence = in.Confidence
+	}
+	if in.DurationSec != nil {
+		if *in.DurationSec < 0 {
+			return nil, fmt.Errorf("%w: duration_sec must be non-negative", ErrValidation)
+		}
+		existing.DurationSec = in.DurationSec
+	}
+	if in.FirstInstinct != nil {
+		existing.FirstInstinct = *in.FirstInstinct
+	}
+	if in.StuckReason != nil {
+		existing.StuckReason = *in.StuckReason
+	}
+	if in.FailedCode != nil {
+		existing.FailedCode = *in.FailedCode
+	}
+	if in.FinalCode != nil {
+		existing.FinalCode = *in.FinalCode
+	}
+	if in.Notes != nil {
+		existing.Notes = *in.Notes
+	}
+
+	if in.Title != nil {
+		t := strings.TrimSpace(*in.Title)
+		if t == "" {
+			return nil, fmt.Errorf("%w: title cannot be empty", ErrValidation)
+		}
+		existing.Problem.Title = t
+	}
+	if in.Platform != nil {
+		existing.Problem.Platform = strings.TrimSpace(*in.Platform)
+	}
+	if in.Difficulty != nil {
+		existing.Problem.Difficulty = strings.TrimSpace(*in.Difficulty)
+	}
+	if in.URL != nil {
+		existing.Problem.URL = strings.TrimSpace(*in.URL)
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE problems SET platform = ?, title = ?, url = ?, difficulty = ? WHERE id = ?`,
+		nullString(existing.Problem.Platform),
+		existing.Problem.Title,
+		nullString(existing.Problem.URL),
+		nullString(existing.Problem.Difficulty),
+		existing.ProblemID,
+	); err != nil {
+		return nil, err
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE attempts SET
+			duration_sec = ?, outcome = ?, first_instinct = ?, stuck_reason = ?,
+			click = ?, mistake_type = ?, confidence = ?, failed_code = ?, final_code = ?, notes = ?
+		WHERE id = ?`,
+		nullInt(existing.DurationSec),
+		existing.Outcome,
+		nullString(existing.FirstInstinct),
+		nullString(existing.StuckReason),
+		existing.Click,
+		nullString(existing.MistakeType),
+		nullInt(existing.Confidence),
+		nullString(existing.FailedCode),
+		nullString(existing.FinalCode),
+		nullString(existing.Notes),
+		id,
+	); err != nil {
+		return nil, err
+	}
+
+	if in.Patterns != nil {
+		if err := s.replacePatternsTx(ctx, tx, id, in.Patterns); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	return s.GetAttempt(ctx, id)
+}
+
+func (s *Store) AddStuckEvent(ctx context.Context, attemptID int64, in model.StuckEventInput) (*model.StuckEvent, error) {
+	var exists int
+	if err := s.db.QueryRowContext(ctx, `SELECT 1 FROM attempts WHERE id = ?`, attemptID).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	} else if err != nil {
+		return nil, err
+	}
+
+	atSec := in.AtSec
+	if atSec < 0 {
+		atSec = 0
+	}
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO stuck_events (attempt_id, at_sec, note) VALUES (?, ?, ?)`,
+		attemptID, atSec, nullString(in.Note),
+	)
+	if err != nil {
+		return nil, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return nil, err
+	}
+	return &model.StuckEvent{
+		ID:        id,
+		AttemptID: attemptID,
+		AtSec:     atSec,
+		Note:      strings.TrimSpace(in.Note),
+	}, nil
+}
+
+func (s *Store) DeleteAttempt(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM attempts WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) ListPatterns(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT p.name
+		FROM patterns p
+		LEFT JOIN attempt_patterns ap ON ap.pattern_id = p.id
+		GROUP BY p.id
+		ORDER BY COUNT(ap.attempt_id) DESC, p.name ASC`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}
