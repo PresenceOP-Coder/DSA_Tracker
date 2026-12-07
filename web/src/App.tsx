@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BookOpen, History, Layers, PenLine } from 'lucide-react'
+import { BarChart3, BookOpen, History, Layers, PenLine } from 'lucide-react'
 import { getDueReviews, listAttempts } from './api'
 import { HistoryPage } from './pages/HistoryPage'
+import { InsightsPage } from './pages/InsightsPage'
 import { LogAttemptPage } from './pages/LogAttemptPage'
 import { ReviewPage } from './pages/ReviewPage'
 import type { ProblemPrefill } from './types'
 
-type Tab = 'log' | 'review' | 'history'
+type Tab = 'log' | 'review' | 'insights' | 'history'
 
 export function App() {
   const [tab, setTab] = useState<Tab>('log')
@@ -48,7 +49,7 @@ export function App() {
           <div className="brand">
             <BookOpen size={18} className="brand-icon" />
             <span className="brand-name">DSA Mistake Journal</span>
-            <span className="brand-badge">v1 · Phase 2</span>
+            <span className="brand-badge">v1</span>
           </div>
 
           <nav className="nav-tabs" aria-label="Primary">
@@ -68,6 +69,14 @@ export function App() {
               <Layers size={15} />
               Review
               {dueCount > 0 && <span className="nav-count nav-count-due">{dueCount}</span>}
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${tab === 'insights' ? 'active' : ''}`}
+              onClick={() => setTab('insights')}
+            >
+              <BarChart3 size={15} />
+              Insights
             </button>
             <button
               type="button"
@@ -97,6 +106,7 @@ export function App() {
             onResolveBlind={handleResolveBlind}
           />
         )}
+        {tab === 'insights' && <InsightsPage refreshToken={refreshToken} />}
         {tab === 'history' && (
           <HistoryPage refreshToken={refreshToken} onDeleted={bumpRefresh} />
         )}

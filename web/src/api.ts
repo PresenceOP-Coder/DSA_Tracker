@@ -3,6 +3,7 @@ import type {
   AttemptFilters,
   CreateAttemptPayload,
   DueReviewsResponse,
+  InsightsReport,
   ParsedMeta,
   ReviewCard,
   ReviewRating,
@@ -89,4 +90,8 @@ export async function answerReview(id: number, rating: ReviewRating): Promise<Re
     method: 'POST',
     body: JSON.stringify({ rating }),
   })
+}
+
+export async function getInsights(): Promise<InsightsReport> {
+  return request<InsightsReport>('/api/insights')
 }

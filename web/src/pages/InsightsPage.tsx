@@ -1,0 +1,380 @@
+import { useEffect, useState } from 'react'
+import { AlertTriangle, BarChart3, Clock, ExternalLink, Repeat, Target } from 'lucide-react'
+import { getInsights } from '../api'
+import { formatDuration, outcomeLabel, type InsightsReport } from '../types'
+
+interface InsightsPageProps {
+  refreshToken: number
+}
+
+function pct(value: number): string {
+  return `${Math.round(value * 100)}%`
+}
+
+export function InsightsPage({ refreshToken }: InsightsPageProps) {
+  const [report, setReport] = useState<InsightsReport | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError(null)
+    getInsights()
+      .then((res) => {
+        if (active) setReport(res)
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load insights')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [refreshToken])
+
+  if (loading) {
+    return (
+      <div className="page-container">
+        <div className="empty-state">Computing SQL insights...</div>
+      </div>
+    )
+  }
+
+  if (error || !report) {
+    return (
+      <div className="page-container">
+        <div className="banner banner-error">{error ?? 'Unable to load insights'}</div>
+      </div>
+    )
+  }
+
+  const { summary } = report
+  const maxMistakeCount = report.mistakes[0]?.count ?? 1
+
+  // Group monthly mistakes by month for compact display.
+  const monthsMap = new Map<string, { mistake_type: string; count: number }[]>()
+  for (const row of report.mistakes_by_month) {
+    const list = monthsMap.get(row.month) ?? []
+    list.push({ mistake_type: row.mistake_type, count: row.count })
+    monthsMap.set(row.month, list)
+  }
+  const monthlyEntries = Array.from(monthsMap.entries()).slice(0, 6)
+
+  return (
+    <div className="page-container">
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Insights</h1>
+          <p className="page-subtitle">
+            Recurring mistake patterns, solve rates, and calibration computed directly from your logs.
+          </p>
+        </div>
+      </div>
+
+      {summary.total_attempts === 0 ? (
+        <div className="empty-state">
+          Log a few problem attempts first to see mistake frequencies, weak patterns, and calibration stats.
+        </div>
+      ) : (
+        <div className="insights-stack">
+          {/* KPI Summary Grid */}
+          <section className="kpi-grid" aria-label="Summary metrics">
+            <div className="kpi-card">
+              <span className="kpi-label">Attempts logged</span>
+              <span className="kpi-value">{summary.total_attempts}</span>
+              <span className="kpi-sub">across {summary.total_problems} unique problems</span>
+            </div>
+
+            <div className="kpi-card">
+              <span className="kpi-label">Solo solve rate</span>
+              <span className="kpi-value">{pct(summary.solo_rate)}</span>
+              <div className="outcome-split-bar" title="Solo / Hint / Solution / Gave up">
+                <span
+                  className="split-seg split-solo"
+                  style={{ width: `${(summary.solo_count / summary.total_attempts) * 100}%` }}
+                />
+                <span
+                  className="split-seg split-hint"
+                  style={{ width: `${(summary.hint_count / summary.total_attempts) * 100}%` }}
+                />
+                <span
+                  className="split-seg split-sol"
+                  style={{
+                    width: `${(summary.saw_solution_count / summary.total_attempts) * 100}%`,
+                  }}
+                />
+                <span
+                  className="split-seg split-gave"
+                  style={{ width: `${(summary.gave_up_count / summary.total_attempts) * 100}%` }}
+                />
+              </div>
+              <span className="kpi-sub">
+                {summary.solo_count} solo · {summary.hint_count} hint · {summary.saw_solution_count}{' '}
+                sol · {summary.gave_up_count} gave up
+              </span>
+            </div>
+
+            <div className="kpi-card">
+              <span className="kpi-label">Avg solve duration</span>
+              <span className="kpi-value">
+                {summary.avg_duration_sec !== null
+                  ? formatDuration(Math.round(summary.avg_duration_sec))
+                  : '—'}
+              </span>
+              <span className="kpi-sub">across timed attempts</span>
+            </div>
+
+            <div className="kpi-card">
+              <span className="kpi-label">Time to first stuck</span>
+              <span className="kpi-value">
+                {summary.avg_first_stuck_sec !== null
+                  ? formatDuration(Math.round(summary.avg_first_stuck_sec))
+                  : '—'}
+              </span>
+              <span className="kpi-sub">
+                {summary.avg_duration_when_stuck_sec !== null
+                  ? `vs ${formatDuration(Math.round(summary.avg_duration_when_stuck_sec))} avg total when stuck`
+                  : 'no stuck timestamps yet'}
+              </span>
+            </div>
+          </section>
+
+          {/* Mistakes + Same mistake again */}
+          <div className="insights-two-col">
+            <section className="insight-panel">
+              <div className="panel-head">
+                <BarChart3 size={16} />
+                <h2>Mistake types by frequency</h2>
+              </div>
+
+              {report.mistakes.length === 0 ? (
+                <p className="muted">No mistake types recorded yet.</p>
+              ) : (
+                <div className="bar-list">
+                  {report.mistakes.map((m) => (
+                    <div key={m.mistake_type} className="bar-row">
+                      <div className="bar-row-top">
+                        <span className="bar-label">{m.mistake_type}</span>
+                        <span className="bar-val">
+                          {m.count} ({Math.round(m.percentage)}%)
+                        </span>
+                      </div>
+                      <div className="bar-track">
+                        <div
+                          className="bar-fill"
+                          style={{ width: `${(m.count / maxMistakeCount) * 100}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {monthlyEntries.length > 0 && (
+                <div className="monthly-block">
+                  <span className="detail-section-label">By month</span>
+                  <div className="monthly-list">
+                    {monthlyEntries.map(([month, items]) => (
+                      <div key={month} className="monthly-row">
+                        <span className="monthly-ym">{month}</span>
+                        <div className="monthly-tags">
+                          {items.map((it) => (
+                            <span key={`${month}-${it.mistake_type}`} className="chip chip-sm">
+                              {it.mistake_type} · <strong>{it.count}</strong>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            <section className="insight-panel">
+              <div className="panel-head">
+                <Repeat size={16} />
+                <h2>Same mistake again</h2>
+              </div>
+
+              {report.same_mistake_again.length === 0 ? (
+                <p className="muted">
+                  No repeated (pattern + mistake type) combinations yet. Keep logging to surface recurring blind spots.
+                </p>
+              ) : (
+                <div className="cluster-list">
+                  {report.same_mistake_again.map((c) => (
+                    <div key={`${c.pattern}-${c.mistake_type}`} className="cluster-card">
+                      <div className="cluster-top">
+                        <div className="cluster-tags">
+                          <span className="chip">{c.pattern}</span>
+                          <span className="mistake-pill">{c.mistake_type}</span>
+                        </div>
+                        <span className="cluster-count">{c.count}×</span>
+                      </div>
+                      <ul className="cluster-examples">
+                        {c.examples.map((ex) => (
+                          <li key={ex.attempt_id}>
+                            <strong>{ex.problem_title}:</strong> {ex.click}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* Weak Patterns Table */}
+          <section className="insight-panel">
+            <div className="panel-head">
+              <Target size={16} />
+              <h2>Pattern breakdown (weakest first)</h2>
+            </div>
+
+            {report.patterns.length === 0 ? (
+              <p className="muted">Tag attempts with patterns to compare solve rates and durations.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="insights-table">
+                  <thead>
+                    <tr>
+                      <th>Pattern</th>
+                      <th>Attempts</th>
+                      <th>Solo rate</th>
+                      <th>Outcome mix</th>
+                      <th>Avg time</th>
+                      <th>Review fail rate</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.patterns.map((p) => (
+                      <tr key={p.pattern}>
+                        <td className="td-strong">{p.pattern}</td>
+                        <td className="td-mono">{p.total}</td>
+                        <td className="td-mono">{pct(p.solo_rate)}</td>
+                        <td>
+                          <div className="mini-split-bar" title="Solo / Hint / Solution / Gave up">
+                            <span
+                              className="split-seg split-solo"
+                              style={{ width: `${(p.solo_count / p.total) * 100}%` }}
+                            />
+                            <span
+                              className="split-seg split-hint"
+                              style={{ width: `${(p.hint_count / p.total) * 100}%` }}
+                            />
+                            <span
+                              className="split-seg split-sol"
+                              style={{ width: `${(p.saw_solution_count / p.total) * 100}%` }}
+                            />
+                            <span
+                              className="split-seg split-gave"
+                              style={{ width: `${(p.gave_up_count / p.total) * 100}%` }}
+                            />
+                          </div>
+                        </td>
+                        <td className="td-mono">
+                          {p.avg_duration_sec !== null ? (
+                            <span className="inline-icon-text">
+                              <Clock size={12} /> {formatDuration(Math.round(p.avg_duration_sec))}
+                            </span>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td className="td-mono">
+                          {p.review_total > 0
+                            ? `${pct(p.review_fail_rate)} (${p.review_fail_count}/${p.review_total})`
+                            : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* Repeat Struggle Problems & Miscalibration */}
+          <div className="insights-two-col">
+            <section className="insight-panel">
+              <div className="panel-head">
+                <AlertTriangle size={16} />
+                <h2>Repeatedly needed hints or solutions</h2>
+              </div>
+
+              {report.repeat_struggle_problems.length === 0 ? (
+                <p className="muted">No problems with 2+ non-solo attempts yet.</p>
+              ) : (
+                <div className="struggle-list">
+                  {report.repeat_struggle_problems.map((sp) => (
+                    <div key={sp.problem_id} className="struggle-row">
+                      <div>
+                        <div className="struggle-title-row">
+                          <strong>{sp.title}</strong>
+                          {sp.url && (
+                            <a href={sp.url} target="_blank" rel="noreferrer" className="detail-url">
+                              <ExternalLink size={12} />
+                            </a>
+                          )}
+                        </div>
+                        <div className="attempt-meta-inline">
+                          {sp.platform && <span className="meta-tag">{sp.platform}</span>}
+                          {sp.difficulty && (
+                            <span className={`meta-tag diff-${sp.difficulty.toLowerCase()}`}>
+                              {sp.difficulty}
+                            </span>
+                          )}
+                          {sp.latest_mistake && (
+                            <span className="mistake-pill">{sp.latest_mistake}</span>
+                          )}
+                        </div>
+                      </div>
+                      <span className="td-mono muted-sm">
+                        {sp.non_solo_attempts}/{sp.total_attempts} non-solo
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="insight-panel">
+              <div className="panel-head">
+                <AlertTriangle size={16} />
+                <h2>Confidence miscalibration</h2>
+              </div>
+
+              {report.miscalibrated.length === 0 ? (
+                <p className="muted">
+                  No attempts where confidence was 4–5 but outcome was saw solution or gave up.
+                </p>
+              ) : (
+                <div className="struggle-list">
+                  {report.miscalibrated.map((mc) => (
+                    <div key={mc.attempt_id} className="cluster-card">
+                      <div className="cluster-top">
+                        <strong>{mc.problem_title}</strong>
+                        <div className="attempt-meta-inline">
+                          <span className="meta-tag">Conf {mc.confidence}/5</span>
+                          <span className={`outcome-badge outcome-${mc.outcome}`}>
+                            {outcomeLabel(mc.outcome)}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="miscal-click">{mc.click}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

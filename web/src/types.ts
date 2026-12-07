@@ -168,3 +168,87 @@ export function formatIntervalDays(days: number): string {
   return `${rounded}d`
 }
 
+export interface InsightsSummary {
+  total_attempts: number
+  total_problems: number
+  solo_count: number
+  hint_count: number
+  saw_solution_count: number
+  gave_up_count: number
+  solo_rate: number
+  avg_duration_sec: number | null
+  avg_first_stuck_sec: number | null
+  avg_duration_when_stuck_sec: number | null
+}
+
+export interface MistakeStat {
+  mistake_type: string
+  count: number
+  percentage: number
+}
+
+export interface MonthlyMistakeStat {
+  month: string
+  mistake_type: string
+  count: number
+}
+
+export interface PatternStat {
+  pattern: string
+  total: number
+  solo_count: number
+  hint_count: number
+  saw_solution_count: number
+  gave_up_count: number
+  solo_rate: number
+  avg_duration_sec: number | null
+  review_total: number
+  review_fail_count: number
+  review_fail_rate: number
+}
+
+export interface StruggleProblem {
+  problem_id: number
+  title: string
+  platform: string
+  difficulty: string
+  url: string
+  total_attempts: number
+  non_solo_attempts: number
+  latest_mistake: string
+}
+
+export interface MiscalibratedAttempt {
+  attempt_id: number
+  problem_title: string
+  outcome: Outcome
+  confidence: number
+  mistake_type: string
+  click: string
+  started_at: string
+}
+
+export interface AttemptSnippet {
+  attempt_id: number
+  problem_title: string
+  click: string
+  started_at: string
+}
+
+export interface SameMistakeCluster {
+  mistake_type: string
+  pattern: string
+  count: number
+  examples: AttemptSnippet[]
+}
+
+export interface InsightsReport {
+  summary: InsightsSummary
+  mistakes: MistakeStat[]
+  mistakes_by_month: MonthlyMistakeStat[]
+  patterns: PatternStat[]
+  repeat_struggle_problems: StruggleProblem[]
+  miscalibrated: MiscalibratedAttempt[]
+  same_mistake_again: SameMistakeCluster[]
+}
+
