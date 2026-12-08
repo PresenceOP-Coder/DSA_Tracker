@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { BookOpen, Lock } from 'lucide-react'
+import { BookOpen, Lock, Moon, Sun } from 'lucide-react'
 
 interface AuthGateProps {
   supabase: SupabaseClient
+  theme: 'light' | 'dark'
+  onToggleTheme: () => void
 }
 
-export function AuthGate({ supabase }: AuthGateProps) {
+export function AuthGate({ supabase, theme, onToggleTheme }: AuthGateProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -49,9 +51,20 @@ export function AuthGate({ supabase }: AuthGateProps) {
   return (
     <div className="auth-shell">
       <div className="auth-card">
-        <div className="auth-brand">
-          <BookOpen size={22} className="brand-icon" />
-          <h1 className="auth-title">DSA Mistake Journal</h1>
+        <div className="auth-brand" style={{ justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
+            <BookOpen size={22} className="brand-icon" />
+            <h1 className="auth-title">DSA Mistake Journal</h1>
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onToggleTheme}
+            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            aria-label="Toggle color theme"
+          >
+            {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
         </div>
         <p className="muted auth-sub">
           Log the click, not the problem. Sign in to keep your attempts, reviews, and insights synced.

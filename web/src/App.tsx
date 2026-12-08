@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
-import { BarChart3, BookOpen, History, Layers, LogOut, PenLine } from 'lucide-react'
+import { BarChart3, BookOpen, History, Layers, LogOut, Moon, PenLine, Sun } from 'lucide-react'
 import { getAppConfig, getDueReviews, listAttempts, setAuthTokenProvider } from './api'
 import { AuthGate } from './components/AuthGate'
 import { HistoryPage } from './pages/HistoryPage'
@@ -10,8 +10,26 @@ import { ReviewPage } from './pages/ReviewPage'
 import type { AppConfig, ProblemPrefill } from './types'
 
 type Tab = 'log' | 'review' | 'insights' | 'history'
+type Theme = 'light' | 'dark'
+
+const THEME_KEY = 'dsa_journal_theme'
+
+function getInitialTheme(): Theme {
+  if (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark') {
+    return 'dark'
+  }
+  try {
+    const saved = localStorage.getItem(THEME_KEY)
+    if (saved === 'dark' || saved === 'light') return saved
+    if (window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark'
+  } catch {
+    // ignore
+  }
+  return 'light'
+}
 
 export function App() {
+  const [theme, setTheme] = useState<Theme>(getInitialTheme)
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [supabase, setSupabase] = useState<SupabaseClient | null>(null)
   const [session, setSession] = useState<Session | null>(null)
@@ -22,6 +40,19 @@ export function App() {
   const [dueCount, setDueCount] = useState<number>(0)
   const [refreshToken, setRefreshToken] = useState(0)
   const [prefill, setPrefill] = useState<ProblemPrefill | null>(null)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    try {
+      localStorage.setItem(THEME_KEY, theme)
+    } catch {
+      // ignore
+    }
+  }, [theme])
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -101,7 +132,7 @@ export function App() {
   }
 
   if (config?.auth_enabled && supabase && !session) {
-    return <AuthGate supabase={supabase} />
+    return <AuthGate supabase={supabase} theme={theme} onToggleTheme={toggleTheme} />
   }
 
   return (
@@ -151,20 +182,31 @@ export function App() {
             </button>
           </nav>
 
-          {config?.auth_enabled && session && supabase && (
-            <div className="user-bar">
-              <span className="muted-sm user-email">{session.user.email}</span>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => void supabase.auth.signOut()}
-                title="Sign out"
-              >
-                <LogOut size={14} />
-                Sign out
-              </button>
-            </div>
-          )}
+          <div className="user-bar">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={toggleTheme}
+              title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              aria-label="Toggle color theme"
+            >
+              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+            {config?.auth_enabled && session && supabase && (
+              <>
+                <span className="muted-sm user-email">{session.user.email}</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => void supabase.auth.signOut()}
+                  title="Sign out"
+                >
+                  <LogOut size={14} />
+                  Sign out
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
