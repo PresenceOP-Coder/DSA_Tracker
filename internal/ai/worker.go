@@ -13,6 +13,7 @@ type AttemptRepository interface {
 	GetAttempt(ctx context.Context, userID string, id int64) (*model.Attempt, error)
 	ListRecentOverrides(ctx context.Context, userID string, limit int) ([]FewShotExample, error)
 	SaveAttemptAnalysis(ctx context.Context, userID string, attemptID int64, res model.AttemptAnalysisResult, modelName string) (*model.AIAnalysis, error)
+	ConsumeAIQuota(ctx context.Context, userID, kind string, dailyLimit int, now time.Time) error
 }
 
 type workerJob struct {
@@ -22,21 +23,23 @@ type workerJob struct {
 
 // Worker runs asynchronous per-attempt AI analysis in a single background goroutine.
 type Worker struct {
-	analyzer Analyzer
-	repo     AttemptRepository
-	queue    chan workerJob
-	stopOnce sync.Once
-	wg       sync.WaitGroup
+	analyzer     Analyzer
+	repo         AttemptRepository
+	analyzeLimit int
+	queue        chan workerJob
+	stopOnce     sync.Once
+	wg           sync.WaitGroup
 }
 
-func NewWorker(analyzer Analyzer, repo AttemptRepository, bufferSize int) *Worker {
+func NewWorker(analyzer Analyzer, repo AttemptRepository, bufferSize int, analyzeDailyLimit int) *Worker {
 	if bufferSize <= 0 {
 		bufferSize = 64
 	}
 	w := &Worker{
-		analyzer: analyzer,
-		repo:     repo,
-		queue:    make(chan workerJob, bufferSize),
+		analyzer:     analyzer,
+		repo:         repo,
+		analyzeLimit: analyzeDailyLimit,
+		queue:        make(chan workerJob, bufferSize),
 	}
 	w.wg.Add(1)
 	go w.loop()
@@ -47,6 +50,11 @@ func (w *Worker) loop() {
 	defer w.wg.Done()
 	for job := range w.queue {
 		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+		if err := w.repo.ConsumeAIQuota(ctx, job.userID, "analyze", w.analyzeLimit, time.Now().UTC()); err != nil {
+			log.Printf("ai worker: skipping attempt %d: %v", job.attemptID, err)
+			cancel()
+			continue
+		}
 		if _, err := AnalyzeAndSave(ctx, w.analyzer, w.repo, job.userID, job.attemptID); err != nil {
 			log.Printf("ai worker: analyze attempt %d: %v", job.attemptID, err)
 		}

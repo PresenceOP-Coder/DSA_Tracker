@@ -74,6 +74,14 @@ CREATE TABLE IF NOT EXISTS embeddings (
   vector BYTEA NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS ai_usage_daily (
+  user_id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, day, kind)
+);
+
 CREATE INDEX IF NOT EXISTS idx_problems_user_id ON problems(user_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_problem_id ON attempts(problem_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_user_started ON attempts(user_id, started_at DESC);

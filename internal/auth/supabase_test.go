@@ -103,3 +103,48 @@ func TestVerifyES256ViaJWKS(t *testing.T) {
 		t.Fatalf("expected user-ec-456, got %q", sub)
 	}
 }
+
+func TestAllowedEmailsGate(t *testing.T) {
+	secret := "allowlist-test-secret"
+	v := &Verifier{
+		jwtSecret:     secret,
+		allowedEmails: map[string]bool{"owner@example.com": true},
+		httpClient:    &http.Client{Timeout: 2 * time.Second},
+		keys:          make(map[string]any),
+	}
+
+	signWithEmail := func(email string) string {
+		tok := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+			"sub":   "uuid-1",
+			"email": email,
+			"exp":   time.Now().Add(time.Hour).Unix(),
+		})
+		s, err := tok.SignedString([]byte(secret))
+		if err != nil {
+			t.Fatalf("sign: %v", err)
+		}
+		return s
+	}
+
+	h := v.Middleware(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	// Allowed email -> 200.
+	okReq := httptest.NewRequest(http.MethodGet, "/api/attempts", nil)
+	okReq.Header.Set("Authorization", "Bearer "+signWithEmail("Owner@Example.com"))
+	okRec := httptest.NewRecorder()
+	h.ServeHTTP(okRec, okReq)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for allowlisted email, got %d", okRec.Code)
+	}
+
+	// Unlisted email -> 403.
+	denyReq := httptest.NewRequest(http.MethodGet, "/api/attempts", nil)
+	denyReq.Header.Set("Authorization", "Bearer "+signWithEmail("stranger@example.com"))
+	denyRec := httptest.NewRecorder()
+	h.ServeHTTP(denyRec, denyReq)
+	if denyRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-allowlisted email, got %d", denyRec.Code)
+	}
+}

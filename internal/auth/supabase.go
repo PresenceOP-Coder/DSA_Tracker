@@ -47,11 +47,12 @@ type jwkKey struct {
 }
 
 type Verifier struct {
-	supabaseURL string
-	anonKey     string
-	jwtSecret   string
-	jwksURL     string
-	httpClient  *http.Client
+	supabaseURL   string
+	anonKey       string
+	jwtSecret     string
+	jwksURL       string
+	allowedEmails map[string]bool
+	httpClient    *http.Client
 
 	mu        sync.RWMutex
 	keys      map[string]any
@@ -67,18 +68,27 @@ func NewSupabaseVerifierFromEnv() *Verifier {
 	}
 	jwtSecret := strings.TrimSpace(os.Getenv("SUPABASE_JWT_SECRET"))
 
+	allowed := make(map[string]bool)
+	for _, raw := range strings.Split(os.Getenv("DSA_ALLOWED_EMAILS"), ",") {
+		em := strings.ToLower(strings.TrimSpace(raw))
+		if em != "" {
+			allowed[em] = true
+		}
+	}
+
 	jwksURL := ""
 	if supaURL != "" {
 		jwksURL = supaURL + "/auth/v1/.well-known/jwks.json"
 	}
 
 	return &Verifier{
-		supabaseURL: supaURL,
-		anonKey:     anonKey,
-		jwtSecret:   jwtSecret,
-		jwksURL:     jwksURL,
-		httpClient:  &http.Client{Timeout: 8 * time.Second},
-		keys:        make(map[string]any),
+		supabaseURL:   supaURL,
+		anonKey:       anonKey,
+		jwtSecret:     jwtSecret,
+		jwksURL:       jwksURL,
+		allowedEmails: allowed,
+		httpClient:    &http.Client{Timeout: 8 * time.Second},
+		keys:          make(map[string]any),
 	}
 }
 
@@ -105,9 +115,14 @@ func (v *Verifier) AnonKey() string {
 }
 
 func (v *Verifier) VerifyToken(ctx context.Context, tokenStr string) (string, error) {
+	sub, _, err := v.VerifyClaims(ctx, tokenStr)
+	return sub, err
+}
+
+func (v *Verifier) VerifyClaims(ctx context.Context, tokenStr string) (string, string, error) {
 	tokenStr = strings.TrimSpace(tokenStr)
 	if tokenStr == "" {
-		return "", errors.New("missing bearer token")
+		return "", "", errors.New("missing bearer token")
 	}
 
 	parser := jwt.NewParser(jwt.WithExpirationRequired())
@@ -129,16 +144,22 @@ func (v *Verifier) VerifyToken(ctx context.Context, tokenStr string) (string, er
 		}
 	})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if !tok.Valid {
-		return "", errors.New("invalid token")
+		return "", "", errors.New("invalid token")
 	}
 	sub, err := tok.Claims.GetSubject()
 	if err != nil || strings.TrimSpace(sub) == "" {
-		return "", errors.New("token missing subject (sub)")
+		return "", "", errors.New("token missing subject (sub)")
 	}
-	return sub, nil
+	email := ""
+	if claimsMap, ok := tok.Claims.(jwt.MapClaims); ok {
+		if rawEmail, ok := claimsMap["email"].(string); ok {
+			email = strings.ToLower(strings.TrimSpace(rawEmail))
+		}
+	}
+	return sub, email, nil
 }
 
 func (v *Verifier) lookupJWK(ctx context.Context, kid string) (any, error) {
@@ -271,9 +292,13 @@ func (v *Verifier) Middleware(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		tokenStr := strings.TrimSpace(authHeader[len("bearer "):])
-		userID, err := v.VerifyToken(r.Context(), tokenStr)
+		userID, email, err := v.VerifyClaims(r.Context(), tokenStr)
 		if err != nil {
-			writeUnauthorized(w, "invalid or expired session token")
+			writeAuthErr(w, http.StatusUnauthorized, "invalid or expired session token")
+			return
+		}
+		if len(v.allowedEmails) > 0 && !v.allowedEmails[email] {
+			writeAuthErr(w, http.StatusForbidden, "access restricted to allowlisted accounts")
 			return
 		}
 
@@ -282,7 +307,11 @@ func (v *Verifier) Middleware(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func writeUnauthorized(w http.ResponseWriter, msg string) {
+	writeAuthErr(w, http.StatusUnauthorized, msg)
+}
+
+func writeAuthErr(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusUnauthorized)
+	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }

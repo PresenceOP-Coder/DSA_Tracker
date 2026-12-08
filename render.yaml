@@ -13,5 +13,7 @@ services:
         sync: false
       - key: SUPABASE_JWT_SECRET
         sync: false
+      - key: DSA_ALLOWED_EMAILS
+        sync: false
       - key: ANTHROPIC_API_KEY
         sync: false

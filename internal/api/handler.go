@@ -22,6 +22,7 @@ type Server struct {
 	analyzer ai.Analyzer
 	worker   *ai.Worker
 	verifier *auth.Verifier
+	quota    db.AIQuotaConfig
 	mux      *http.ServeMux
 }
 
@@ -40,10 +41,16 @@ func NewServerFull(store *db.Store, staticFS fs.FS, analyzer ai.Analyzer, worker
 		analyzer: analyzer,
 		worker:   worker,
 		verifier: verifier,
+		quota:    db.DefaultAIQuotaFromEnv(),
 		mux:      http.NewServeMux(),
 	}
 	s.routes()
 	return s
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1 MB cap
+	return json.NewDecoder(r.Body).Decode(dst)
 }
 
 func (s *Server) Handler() http.Handler {
@@ -167,7 +174,7 @@ func (s *Server) handleParseMeta(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleCreateAttempt(w http.ResponseWriter, r *http.Request) {
 	userID := auth.UserIDFromContext(r.Context())
 	var in model.CreateAttemptInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	if err := decodeJSON(w, r, &in); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON payload")
 		return
 	}
@@ -366,6 +373,15 @@ func (s *Server) handleAnalyzeAttempt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := s.store.ConsumeAIQuota(r.Context(), userID, "analyze", s.quota.AnalyzeDailyLimit, time.Now().UTC()); err != nil {
+		if errors.Is(err, db.ErrQuotaExceeded) {
+			writeError(w, http.StatusTooManyRequests, err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
 	analysis, err := ai.AnalyzeAndSave(r.Context(), s.analyzer, s.store, userID, id)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
@@ -445,6 +461,14 @@ func (s *Server) handleGenerateReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "ANTHROPIC_API_KEY is not configured on the server")
 		return
 	}
+	if err := s.store.ConsumeAIQuota(r.Context(), userID, "report", s.quota.ReportDailyLimit, time.Now().UTC()); err != nil {
+		if errors.Is(err, db.ErrQuotaExceeded) {
+			writeError(w, http.StatusTooManyRequests, err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	report, err := ai.GenerateAndSaveReport(r.Context(), s.analyzer, s.store, userID)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
@@ -468,13 +492,22 @@ func (s *Server) handleGetLatestReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGenerateHint(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
 	if s.analyzer == nil || !s.analyzer.Enabled() {
 		writeError(w, http.StatusServiceUnavailable, "ANTHROPIC_API_KEY is not configured on the server")
 		return
 	}
 	var req model.HintRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	if err := s.store.ConsumeAIQuota(r.Context(), userID, "hint", s.quota.HintDailyLimit, time.Now().UTC()); err != nil {
+		if errors.Is(err, db.ErrQuotaExceeded) {
+			writeError(w, http.StatusTooManyRequests, err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	hint, err := s.analyzer.GenerateHint(r.Context(), req)

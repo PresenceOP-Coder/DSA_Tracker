@@ -135,5 +135,14 @@ func ensureSQLiteMigrations(conn *sql.DB) error {
 			return err
 		}
 	}
+	if _, err := conn.Exec(`CREATE TABLE IF NOT EXISTS ai_usage_daily (
+		user_id TEXT NOT NULL,
+		day TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		count INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (user_id, day, kind)
+	)`); err != nil {
+		return err
+	}
 	return nil
 }

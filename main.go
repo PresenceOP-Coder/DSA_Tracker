@@ -84,12 +84,16 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	quotaCfg := db.DefaultAIQuotaFromEnv()
 	var worker *ai.Worker
 	if analyzer.Enabled() {
-		worker = ai.NewWorker(analyzer, store, 64)
+		worker = ai.NewWorker(analyzer, store, 64, quotaCfg.AnalyzeDailyLimit)
 		defer worker.Close()
-		ai.StartWeeklyScheduler(ctx, analyzer, store)
-		log.Printf("AI analysis worker & weekly report scheduler enabled (model: %s)", analyzer.ModelName())
+		if !verifier.Enabled() || os.Getenv("DSA_AI_WEEKLY_ENABLED") == "true" {
+			ai.StartWeeklyScheduler(ctx, analyzer, store)
+		}
+		log.Printf("AI enabled (model: %s, daily limits analyze=%d hint=%d report=%d)",
+			analyzer.ModelName(), quotaCfg.AnalyzeDailyLimit, quotaCfg.HintDailyLimit, quotaCfg.ReportDailyLimit)
 	} else {
 		log.Printf("AI analysis disabled (set ANTHROPIC_API_KEY to enable)")
 	}

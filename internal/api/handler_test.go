@@ -299,3 +299,23 @@ func TestAuthenticatedMultiUserIsolation(t *testing.T) {
 		t.Fatalf("expected 404 when user B reads user A attempt, got %d", getBRec.Code)
 	}
 }
+
+func TestAIQuotaEnforcement429(t *testing.T) {
+	t.Setenv("AI_DAILY_HINT_LIMIT", "1")
+	srv, cleanup := newTestServer(t)
+	defer cleanup()
+
+	req1 := httptest.NewRequest(http.MethodPost, "/api/hints", bytes.NewBufferString(`{"title":"Two Sum","level":1}`))
+	rec1 := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec1, req1)
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("first hint status = %d, body = %s", rec1.Code, rec1.Body.String())
+	}
+
+	req2 := httptest.NewRequest(http.MethodPost, "/api/hints", bytes.NewBufferString(`{"title":"Two Sum","level":2}`))
+	rec2 := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on second hint, got %d, body = %s", rec2.Code, rec2.Body.String())
+	}
+}
