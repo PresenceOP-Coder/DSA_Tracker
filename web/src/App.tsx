@@ -9,6 +9,7 @@ import {
   LogOut,
   Moon,
   PenLine,
+  SlidersHorizontal,
   Sun,
 } from 'lucide-react'
 import { getAISettings, getAppConfig, getDueReviews, listAttempts, setAuthTokenProvider } from './api'
@@ -18,29 +19,32 @@ import { HistoryPage } from './pages/HistoryPage'
 import { InsightsPage } from './pages/InsightsPage'
 import { LogAttemptPage } from './pages/LogAttemptPage'
 import { ReviewPage } from './pages/ReviewPage'
+import {
+  getThemedCopy,
+  NAV_LABELS_BASE,
+  NAV_LABELS_FLAVOR,
+  type Theme,
+} from './theme/copy'
+import {
+  EFFECTS_STORAGE_KEY,
+  FLAVOR_STORAGE_KEY,
+  getInitialEffects,
+  getInitialFlavor,
+  getInitialTheme,
+  runThemeTransition,
+  THEME_STORAGE_KEY,
+  type EffectsLevel,
+} from './theme/effects'
 import type { AppConfig, ProblemPrefill } from './types'
 
 type Tab = 'log' | 'review' | 'insights' | 'history'
-type Theme = 'light' | 'dark'
-
-const THEME_KEY = 'dsa_journal_theme'
-
-function getInitialTheme(): Theme {
-  if (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark') {
-    return 'dark'
-  }
-  try {
-    const saved = localStorage.getItem(THEME_KEY)
-    if (saved === 'dark' || saved === 'light') return saved
-    if (window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark'
-  } catch {
-    // ignore
-  }
-  return 'light'
-}
 
 export function App() {
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
+  const [effects, setEffects] = useState<EffectsLevel>(getInitialEffects)
+  const [flavorText, setFlavorText] = useState<boolean>(getInitialFlavor)
+  const [effectsMenuOpen, setEffectsMenuOpen] = useState(false)
+
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [supabase, setSupabase] = useState<SupabaseClient | null>(null)
   const [session, setSession] = useState<Session | null>(null)
@@ -57,15 +61,38 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     try {
-      localStorage.setItem(THEME_KEY, theme)
+      localStorage.setItem(THEME_STORAGE_KEY, theme)
     } catch {
       // ignore
     }
   }, [theme])
 
-  const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
-  }, [])
+  useEffect(() => {
+    document.documentElement.dataset.effects = effects
+    try {
+      localStorage.setItem(EFFECTS_STORAGE_KEY, effects)
+    } catch {
+      // ignore
+    }
+  }, [effects])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FLAVOR_STORAGE_KEY, String(flavorText))
+    } catch {
+      // ignore
+    }
+  }, [flavorText])
+
+  const toggleTheme = useCallback(
+    (triggerEl: HTMLElement | null) => {
+      const next: Theme = theme === 'dark' ? 'light' : 'dark'
+      runThemeTransition(triggerEl, next, effects, () => {
+        setTheme(next)
+      })
+    },
+    [effects, theme]
+  )
 
   useEffect(() => {
     let active = true
@@ -95,7 +122,14 @@ export function App() {
         }
       })
       .catch(() => {
-        if (active) setConfig({ auth_enabled: false, supabase_url: '', supabase_anon_key: '', ai_enabled: false })
+        if (active) {
+          setConfig({
+            auth_enabled: false,
+            supabase_url: '',
+            supabase_anon_key: '',
+            ai_enabled: false,
+          })
+        }
       })
       .finally(() => {
         if (active) setAuthReady(true)
@@ -139,6 +173,9 @@ export function App() {
     setPrefill(null)
   }, [])
 
+  const copy = getThemedCopy(theme)
+  const navLabels = flavorText ? NAV_LABELS_FLAVOR : NAV_LABELS_BASE
+
   if (!authReady) {
     return (
       <div className="auth-shell">
@@ -158,7 +195,9 @@ export function App() {
           <div className="brand">
             <BookOpen size={18} className="brand-icon" />
             <span className="brand-name">DSA Mistake Journal</span>
-            <span className="brand-badge">v2</span>
+            <span className="brand-badge" title={copy.personaName}>
+              {copy.appSubtitle}
+            </span>
           </div>
 
           <nav className="nav-tabs" aria-label="Primary">
@@ -166,34 +205,42 @@ export function App() {
               type="button"
               className={`nav-tab ${tab === 'log' ? 'active' : ''}`}
               onClick={() => setTab('log')}
+              title={NAV_LABELS_BASE.log}
+              aria-label={NAV_LABELS_BASE.log}
             >
               <PenLine size={15} />
-              Log attempt
+              <span>{navLabels.log}</span>
             </button>
             <button
               type="button"
               className={`nav-tab ${tab === 'review' ? 'active' : ''}`}
               onClick={() => setTab('review')}
+              title={NAV_LABELS_BASE.review}
+              aria-label={NAV_LABELS_BASE.review}
             >
               <Layers size={15} />
-              Review
+              <span>{navLabels.review}</span>
               {dueCount > 0 && <span className="nav-count nav-count-due">{dueCount}</span>}
             </button>
             <button
               type="button"
               className={`nav-tab ${tab === 'insights' ? 'active' : ''}`}
               onClick={() => setTab('insights')}
+              title={NAV_LABELS_BASE.insights}
+              aria-label={NAV_LABELS_BASE.insights}
             >
               <BarChart3 size={15} />
-              Insights
+              <span>{navLabels.insights}</span>
             </button>
             <button
               type="button"
               className={`nav-tab ${tab === 'history' ? 'active' : ''}`}
               onClick={() => setTab('history')}
+              title={NAV_LABELS_BASE.history}
+              aria-label={NAV_LABELS_BASE.history}
             >
               <History size={15} />
-              History
+              <span>{navLabels.history}</span>
               {attemptCount > 0 && <span className="nav-count">{attemptCount}</span>}
             </button>
           </nav>
@@ -209,11 +256,56 @@ export function App() {
               AI Key
               <span className={`ai-dot ${aiConfigured ? 'on' : ''}`} />
             </button>
+
+            <div className="effects-wrap">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setEffectsMenuOpen((o) => !o)}
+                title={`Effects: ${effects}`}
+                aria-label="Appearance and effects settings"
+                aria-expanded={effectsMenuOpen}
+              >
+                <SlidersHorizontal size={16} />
+              </button>
+
+              {effectsMenuOpen && (
+                <div className="effects-popover" role="region" aria-label="Visual preferences">
+                  <div className="field">
+                    <span className="effects-popover-title">Effects</span>
+                    <div className="pill-group">
+                      {(['full', 'subtle', 'off'] as EffectsLevel[]).map((lvl) => (
+                        <button
+                          key={lvl}
+                          type="button"
+                          className={`pill pill-compact ${effects === lvl ? 'pill-selected' : ''}`}
+                          onClick={() => setEffects(lvl)}
+                        >
+                          {lvl === 'full' ? 'Full' : lvl === 'subtle' ? 'Subtle' : 'Off'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={flavorText}
+                      onChange={(e) => setFlavorText(e.target.checked)}
+                    />
+                    <span>Pokédex flavor labels</span>
+                  </label>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               className="icon-btn"
-              onClick={toggleTheme}
-              title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              onClick={(e) => toggleTheme(e.currentTarget)}
+              title={
+                theme === 'dark' ? 'Switch to Alakazam light theme' : 'Switch to Gengar dark theme'
+              }
               aria-label="Toggle color theme"
             >
               {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
@@ -239,22 +331,41 @@ export function App() {
       <main className="main-content">
         {tab === 'log' && (
           <LogAttemptPage
+            key="log"
             prefill={prefill}
             refreshToken={refreshToken}
+            theme={theme}
+            flavorText={flavorText}
             onPrefillConsumed={clearPrefill}
             onCreated={bumpRefresh}
           />
         )}
         {tab === 'review' && (
           <ReviewPage
+            key="review"
             refreshToken={refreshToken}
+            theme={theme}
+            flavorText={flavorText}
             onReviewed={bumpRefresh}
             onResolveBlind={handleResolveBlind}
           />
         )}
-        {tab === 'insights' && <InsightsPage refreshToken={refreshToken} />}
+        {tab === 'insights' && (
+          <InsightsPage
+            key="insights"
+            refreshToken={refreshToken}
+            theme={theme}
+            flavorText={flavorText}
+          />
+        )}
         {tab === 'history' && (
-          <HistoryPage refreshToken={refreshToken} onDeleted={bumpRefresh} />
+          <HistoryPage
+            key="history"
+            refreshToken={refreshToken}
+            theme={theme}
+            flavorText={flavorText}
+            onDeleted={bumpRefresh}
+          />
         )}
       </main>
 

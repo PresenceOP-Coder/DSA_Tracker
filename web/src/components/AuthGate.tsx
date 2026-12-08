@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { BookOpen, Lock, Moon, Sun } from 'lucide-react'
+import type { Theme } from '../theme/copy'
 
 interface AuthGateProps {
   supabase: SupabaseClient
-  theme: 'light' | 'dark'
-  onToggleTheme: () => void
+  theme: Theme
+  onToggleTheme: (el: HTMLElement | null) => void
 }
 
 export function AuthGate({ supabase, theme, onToggleTheme }: AuthGateProps) {
@@ -59,8 +60,8 @@ export function AuthGate({ supabase, theme, onToggleTheme }: AuthGateProps) {
           <button
             type="button"
             className="icon-btn"
-            onClick={onToggleTheme}
-            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            onClick={(e) => onToggleTheme(e.currentTarget)}
+            title={theme === 'dark' ? 'Switch to Alakazam light theme' : 'Switch to Gengar dark theme'}
             aria-label="Toggle color theme"
           >
             {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}

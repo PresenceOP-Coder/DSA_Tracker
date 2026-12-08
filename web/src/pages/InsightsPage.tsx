@@ -11,17 +11,23 @@ import {
   Target,
 } from 'lucide-react'
 import { generateReport, getAISettings, getInsights, getLatestReport } from '../api'
-import { formatDuration, outcomeLabel, type AggregateReport, type InsightsReport } from '../types'
+import { OutcomeBadge } from '../components/OutcomeBadge'
+import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
+import { getThemedCopy, type Theme } from '../theme/copy'
+import { formatDuration, type AggregateReport, type InsightsReport } from '../types'
 
 interface InsightsPageProps {
   refreshToken: number
+  theme: Theme
+  flavorText: boolean
 }
 
 function pct(value: number): string {
   return `${Math.round(value * 100)}%`
 }
 
-export function InsightsPage({ refreshToken }: InsightsPageProps) {
+export function InsightsPage({ refreshToken, theme, flavorText }: InsightsPageProps) {
+  const copy = getThemedCopy(theme)
   const [report, setReport] = useState<InsightsReport | null>(null)
   const [aiReport, setAiReport] = useState<AggregateReport | null>(null)
   const [aiEnabled, setAiEnabled] = useState<boolean | null>(null)
@@ -100,17 +106,13 @@ export function InsightsPage({ refreshToken }: InsightsPageProps) {
     <div className="page-container">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Insights</h1>
-          <p className="page-subtitle">
-            Recurring mistake patterns, solve rates, and AI coaching built on your SQL metrics.
-          </p>
+          <h1 className="page-title">{flavorText ? 'Trainer card' : 'Insights'}</h1>
+          <p className="page-subtitle">{copy.insightsSubtitle}</p>
         </div>
       </div>
 
       {summary.total_attempts === 0 ? (
-        <div className="empty-state">
-          Log a few problem attempts first to see mistake frequencies, weak patterns, and calibration stats.
-        </div>
+        <div className="empty-state">{copy.insightsEmpty}</div>
       ) : (
         <div className="insights-stack">
           {/* AI Aggregate Report & Targeted Practice */}
@@ -284,7 +286,7 @@ export function InsightsPage({ refreshToken }: InsightsPageProps) {
                   {report.mistakes.map((m) => (
                     <div key={m.mistake_type} className="bar-row">
                       <div className="bar-row-top">
-                        <span className="bar-label">{m.mistake_type}</span>
+                        <MistakeTypeChip mistakeType={m.mistake_type} size="sm" />
                         <span className="bar-val">
                           {m.count} ({Math.round(m.percentage)}%)
                         </span>
@@ -324,21 +326,19 @@ export function InsightsPage({ refreshToken }: InsightsPageProps) {
             <section className="insight-panel">
               <div className="panel-head">
                 <Repeat size={16} />
-                <h2>Same mistake again</h2>
+                <h2>{copy.sameMistakeTitle}</h2>
               </div>
 
               {report.same_mistake_again.length === 0 ? (
-                <p className="muted">
-                  No repeated (pattern + mistake type) combinations yet. Keep logging to surface recurring blind spots.
-                </p>
+                <p className="muted">{copy.sameMistakeEmpty}</p>
               ) : (
                 <div className="cluster-list">
                   {report.same_mistake_again.map((c) => (
                     <div key={`${c.pattern}-${c.mistake_type}`} className="cluster-card">
                       <div className="cluster-top">
                         <div className="cluster-tags">
-                          <span className="chip">{c.pattern}</span>
-                          <span className="mistake-pill">{c.mistake_type}</span>
+                          <PatternTypeChip pattern={c.pattern} size="sm" />
+                          <MistakeTypeChip mistakeType={c.mistake_type} size="sm" />
                         </div>
                         <span className="cluster-count">{c.count}×</span>
                       </div>
@@ -381,7 +381,9 @@ export function InsightsPage({ refreshToken }: InsightsPageProps) {
                   <tbody>
                     {report.patterns.map((p) => (
                       <tr key={p.pattern}>
-                        <td className="td-strong">{p.pattern}</td>
+                        <td className="td-strong">
+                          <PatternTypeChip pattern={p.pattern} size="sm" />
+                        </td>
                         <td className="td-mono">{p.total}</td>
                         <td className="td-mono">{pct(p.solo_rate)}</td>
                         <td>
@@ -457,7 +459,7 @@ export function InsightsPage({ refreshToken }: InsightsPageProps) {
                             </span>
                           )}
                           {sp.latest_mistake && (
-                            <span className="mistake-pill">{sp.latest_mistake}</span>
+                            <MistakeTypeChip mistakeType={sp.latest_mistake} size="sm" />
                           )}
                         </div>
                       </div>
@@ -488,9 +490,7 @@ export function InsightsPage({ refreshToken }: InsightsPageProps) {
                         <strong>{mc.problem_title}</strong>
                         <div className="attempt-meta-inline">
                           <span className="meta-tag">Conf {mc.confidence}/5</span>
-                          <span className={`outcome-badge outcome-${mc.outcome}`}>
-                            {outcomeLabel(mc.outcome)}
-                          </span>
+                          <OutcomeBadge outcome={mc.outcome} flavorText={flavorText} />
                         </div>
                       </div>
                       <p className="miscal-click">{mc.click}</p>

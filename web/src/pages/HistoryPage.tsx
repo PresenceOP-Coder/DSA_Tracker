@@ -20,12 +20,14 @@ import {
 } from '../api'
 import { AnalysisPanel } from '../components/AnalysisPanel'
 import { CodeDiff } from '../components/CodeDiff'
+import { OutcomeBadge } from '../components/OutcomeBadge'
+import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
+import { getThemedCopy, type Theme } from '../theme/copy'
 import {
   DIFFICULTIES,
   MISTAKE_TAXONOMY,
   OUTCOMES,
   formatDuration,
-  outcomeLabel,
   type Attempt,
   type AttemptFilters,
   type Outcome,
@@ -34,10 +36,13 @@ import {
 
 interface HistoryPageProps {
   refreshToken: number
+  theme: Theme
+  flavorText: boolean
   onDeleted: () => void
 }
 
-export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
+export function HistoryPage({ refreshToken, theme, flavorText, onDeleted }: HistoryPageProps) {
+  const copy = getThemedCopy(theme)
   const [attempts, setAttempts] = useState<Attempt[]>([])
   const [patterns, setPatterns] = useState<string[]>([])
   const [filters, setFilters] = useState<AttemptFilters>({})
@@ -188,10 +193,8 @@ export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
     <div className="page-container">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Attempt history</h1>
-          <p className="page-subtitle">
-            Search past insights, filter by mistake type or pattern, and inspect code diffs.
-          </p>
+          <h1 className="page-title">{flavorText ? 'Pokédex' : 'Attempt history'}</h1>
+          <p className="page-subtitle">{copy.historySubtitle}</p>
         </div>
       </div>
 
@@ -285,9 +288,7 @@ export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
             <div className="empty-state">Loading attempts...</div>
           ) : attempts.length === 0 ? (
             <div className="empty-state">
-              {hasFilters
-                ? 'No attempts match the current filters.'
-                : 'No attempts logged yet. Head to Log Attempt after your next problem.'}
+              {hasFilters ? copy.historyFilteredEmpty : copy.historyEmpty}
             </div>
           ) : (
             attempts.map((a) => (
@@ -306,9 +307,7 @@ export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
                           {a.problem.difficulty}
                         </span>
                       )}
-                      <span className={`outcome-badge outcome-${a.outcome}`}>
-                        {outcomeLabel(a.outcome)}
-                      </span>
+                      <OutcomeBadge outcome={a.outcome} flavorText={flavorText} />
                     </div>
                   </div>
                   <div className="attempt-stats-right">
@@ -334,11 +333,9 @@ export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
                 </p>
 
                 <div className="attempt-card-bottom">
-                  {a.mistake_type && <span className="mistake-pill">{a.mistake_type}</span>}
+                  {a.mistake_type && <MistakeTypeChip mistakeType={a.mistake_type} size="sm" />}
                   {a.patterns.map((pat) => (
-                    <span key={pat} className="chip chip-sm">
-                      {pat}
-                    </span>
+                    <PatternTypeChip key={pat} pattern={pat} size="sm" />
                   ))}
                 </div>
               </article>
@@ -359,9 +356,7 @@ export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
                       {selected.problem.difficulty}
                     </span>
                   )}
-                  <span className={`outcome-badge outcome-${selected.outcome}`}>
-                    {outcomeLabel(selected.outcome)}
-                  </span>
+                  <OutcomeBadge outcome={selected.outcome} flavorText={flavorText} />
                 </div>
                 <h2 className="detail-title">{selected.problem.title}</h2>
                 {selected.problem.url && (
@@ -559,7 +554,9 @@ export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
                 {selected.mistake_type && (
                   <div className="detail-section">
                     <span className="detail-section-label">Mistake type</span>
-                    <span className="mistake-pill">{selected.mistake_type}</span>
+                    <div>
+                      <MistakeTypeChip mistakeType={selected.mistake_type} />
+                    </div>
                   </div>
                 )}
 
@@ -568,9 +565,7 @@ export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
                     <span className="detail-section-label">Patterns</span>
                     <div className="detail-chips">
                       {selected.patterns.map((p) => (
-                        <span key={p} className="chip">
-                          {p}
-                        </span>
+                        <PatternTypeChip key={p} pattern={p} size="md" />
                       ))}
                     </div>
                   </div>
@@ -626,7 +621,7 @@ export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
                   <div className="similar-box">
                     <div className="similar-head">
                       <History size={14} />
-                      <span>You&apos;ve made this mistake before</span>
+                      <span>{copy.similarTitle}</span>
                     </div>
                     <div className="similar-list">
                       {similar.map((s) => (
@@ -640,7 +635,7 @@ export function HistoryPage({ refreshToken, onDeleted }: HistoryPageProps) {
                             <strong>{s.problem_title}</strong>
                             <div className="attempt-meta-inline">
                               {s.mistake_type && (
-                                <span className="mistake-pill">{s.mistake_type}</span>
+                                <MistakeTypeChip mistakeType={s.mistake_type} size="sm" />
                               )}
                               {s.reasons.map((r) => (
                                 <span key={r} className="meta-tag">

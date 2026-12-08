@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Bot, Check, Edit3, RefreshCw, Sparkles } from 'lucide-react'
 import { analyzeAttempt, getAISettings, submitAnalysisVerdict } from '../api'
+import { MistakeTypeChip } from './TypeChip'
 import {
   BUG_CLASSES,
   MISTAKE_TAXONOMY,
@@ -153,7 +154,7 @@ export function AnalysisPanel({ attempt, onUpdated }: AnalysisPanelProps) {
           <div className="ai-facts">
             <div>
               <span className="detail-section-label">Suggested mistake</span>
-              <span className="mistake-pill">{latest.result.suggested_mistake_type}</span>
+              <MistakeTypeChip mistakeType={latest.result.suggested_mistake_type} size="sm" />
             </div>
             <div>
               <span className="detail-section-label">Bug class</span>

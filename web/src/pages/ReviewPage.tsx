@@ -9,10 +9,12 @@ import {
 } from 'lucide-react'
 import { answerReview, getDueReviews } from '../api'
 import { CodeDiff } from '../components/CodeDiff'
+import { OutcomeBadge } from '../components/OutcomeBadge'
+import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
+import { getThemedCopy, type Theme } from '../theme/copy'
 import {
   formatDuration,
   formatIntervalDays,
-  outcomeLabel,
   type DueReviewsResponse,
   type ProblemPrefill,
   type ReviewCard,
@@ -21,11 +23,20 @@ import {
 
 interface ReviewPageProps {
   refreshToken: number
+  theme: Theme
+  flavorText: boolean
   onReviewed: () => void
   onResolveBlind: (problem: ProblemPrefill) => void
 }
 
-export function ReviewPage({ refreshToken, onReviewed, onResolveBlind }: ReviewPageProps) {
+export function ReviewPage({
+  refreshToken,
+  theme,
+  flavorText,
+  onReviewed,
+  onResolveBlind,
+}: ReviewPageProps) {
+  const copy = getThemedCopy(theme)
   const [data, setData] = useState<DueReviewsResponse | null>(null)
   const [practiceAhead, setPracticeAhead] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -122,10 +133,8 @@ export function ReviewPage({ refreshToken, onReviewed, onResolveBlind }: ReviewP
     <div className="page-container">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Review queue</h1>
-          <p className="page-subtitle">
-            Recall the insight from your first instinct before revealing the click.
-          </p>
+          <h1 className="page-title">{flavorText ? 'Training' : 'Review queue'}</h1>
+          <p className="page-subtitle">{copy.reviewSubtitle}</p>
         </div>
 
         <div className="review-header-stats">
@@ -159,13 +168,13 @@ export function ReviewPage({ refreshToken, onReviewed, onResolveBlind }: ReviewP
       ) : !currentCard ? (
         <div className="review-empty-card">
           <CheckCircle2 size={36} className="review-done-icon" />
-          <h2>All caught up</h2>
+          <h2>{copy.reviewEmptyTitle}</h2>
           <p className="muted">
             {data?.total_cards === 0
-              ? 'Log a problem attempt first — its insight card will appear here in 24 hours.'
+              ? copy.reviewEmptyZero
               : reviewedInSession > 0
                 ? `You reviewed ${reviewedInSession} insight card${reviewedInSession === 1 ? '' : 's'} this session.`
-                : 'No insight cards are due right now.'}
+                : copy.reviewEmptyQueueClear}
           </p>
           {data?.next_due_at && (
             <p className="muted-sm">
@@ -198,9 +207,7 @@ export function ReviewPage({ refreshToken, onReviewed, onResolveBlind }: ReviewP
                     {currentCard.attempt.problem.difficulty}
                   </span>
                 )}
-                <span className={`outcome-badge outcome-${currentCard.attempt.outcome}`}>
-                  {outcomeLabel(currentCard.attempt.outcome)}
-                </span>
+                <OutcomeBadge outcome={currentCard.attempt.outcome} flavorText={flavorText} />
               </div>
 
               <div className="review-card-stats">
@@ -284,7 +291,9 @@ export function ReviewPage({ refreshToken, onReviewed, onResolveBlind }: ReviewP
                     {currentCard.attempt.mistake_type && (
                       <div className="detail-section">
                         <span className="detail-section-label">Mistake type</span>
-                        <span className="mistake-pill">{currentCard.attempt.mistake_type}</span>
+                        <div>
+                          <MistakeTypeChip mistakeType={currentCard.attempt.mistake_type} />
+                        </div>
                       </div>
                     )}
                   </div>
@@ -295,9 +304,7 @@ export function ReviewPage({ refreshToken, onReviewed, onResolveBlind }: ReviewP
                     <span className="detail-section-label">Patterns</span>
                     <div className="detail-chips">
                       {currentCard.attempt.patterns.map((p) => (
-                        <span key={p} className="chip">
-                          {p}
-                        </span>
+                        <PatternTypeChip key={p} pattern={p} size="md" />
                       ))}
                     </div>
                   </div>

@@ -1,0 +1,203 @@
+/* ==========================================================================
+   DSA Mistake Journal — Theme Tokens
+   Light: Alakazam ("psychic library")
+   Dark:  Gengar ("haunted terminal")
+   All colors tuned for WCAG AA contrast (>= 4.5:1 normal text, >= 3:1 UI).
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces & Ink */
+  --bg: #fbf4e2;
+  --surface: #fff9ea;
+  --raised: #ffffff;
+  --surface-muted: #f2e7cc;
+  --topbar-bg: rgba(251, 244, 226, 0.9);
+  --border: #e6d8b5;
+  --border-strong: #c9b589;
+  --text: #2b2118;
+  --muted: #6e5e47;
+  --text-muted: var(--muted);
+
+  /* Alakazam Accents */
+  --primary: #d9a520;
+  --primary-hover: #b8860b;
+  --primary-text: #2b2118;
+  --accent: #8a5e00;
+  --accent-bg: rgba(217, 165, 32, 0.16);
+  --accent-border: #d9a520;
+  --armor-brown: #7a4b2a;
+  --chest-red: #8c3b2e;
+  --spoon-silver: #758496;
+  --aura: #c48bff;
+  --aura-soft: rgba(196, 139, 255, 0.16);
+  --aura-mid: rgba(196, 139, 255, 0.24);
+  --glow: rgba(217, 165, 32, 0.45);
+  --vt-ring: #d9a520;
+
+  /* Semantic Status (danger/stuck kept distinct; eye-red is dark-only) */
+  --success: #2d7346;
+  --green: var(--success);
+  --green-bg: rgba(45, 115, 70, 0.12);
+  --green-border: rgba(45, 115, 70, 0.35);
+
+  --danger: #b3392f;
+  --stuck: var(--danger);
+  --stuck-bg: rgba(179, 57, 47, 0.12);
+  --stuck-border: rgba(179, 57, 47, 0.34);
+  --stuck-hover: rgba(179, 57, 47, 0.2);
+  --vignette-color: rgba(164, 110, 220, 0.28);
+
+  --amber: #8a5e00;
+  --amber-bg: rgba(217, 165, 32, 0.16);
+  --amber-border: rgba(217, 165, 32, 0.48);
+
+  --indigo: #5b3a8c;
+  --indigo-bg: rgba(138, 92, 196, 0.13);
+  --indigo-border: rgba(138, 92, 196, 0.34);
+
+  --slate: #5c5144;
+  --slate-bg: rgba(110, 94, 71, 0.12);
+
+  /* Highlighted Panels */
+  --click-bg: rgba(217, 165, 32, 0.11);
+  --click-border: rgba(184, 134, 11, 0.38);
+  --click-input-bg: #ffffff;
+  --click-input-border: #d9a520;
+  --critic-good-bg: rgba(45, 115, 70, 0.09);
+
+  --info-bg: rgba(138, 92, 196, 0.08);
+  --info-border: rgba(138, 92, 196, 0.28);
+  --info-item-border: rgba(138, 92, 196, 0.22);
+  --info-hover: #8a5cc4;
+  --info-text: #5b3a8c;
+
+  --report-border: rgba(196, 139, 255, 0.45);
+  --report-bg: linear-gradient(180deg, rgba(196, 139, 255, 0.12) 0%, #fff9ea 55%);
+
+  /* Card Elevation & Focus */
+  --card-shadow: 0 1px 3px rgba(43, 33, 24, 0.05);
+  --card-hover-shadow: 0 0 0 1px rgba(217, 165, 32, 0.45), 0 8px 24px rgba(122, 75, 42, 0.14);
+  --modal-shadow: 0 16px 40px rgba(43, 33, 24, 0.2);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--primary-hover);
+
+  /* Diff & Code */
+  --code-bg: #231b15;
+  --code-header-bg: #32271e;
+  --code-text: #f7eedb;
+  --code-muted: #b8a78c;
+  --shimmer-color: rgba(217, 165, 32, 0.22);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-micro: 150ms;
+  --dur-ui: 250ms;
+  --dur-feature: 600ms;
+
+  /* Typography */
+  --radius: 10px;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-pixel: 'Silkscreen', var(--font-mono);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Gengar Surfaces & Ink */
+  --bg: #0e0a14;
+  --surface: #1a1325;
+  --raised: #241a33;
+  --surface-muted: #241a33;
+  --topbar-bg: rgba(14, 10, 20, 0.88);
+  --border: #3a2b52;
+  --border-strong: #533e75;
+  --text: #ede7fa;
+  --muted: #a89bc4;
+  --text-muted: var(--muted);
+
+  /* Gengar Accents */
+  --primary: #7c52c9;
+  --primary-hover: #9670e0;
+  --primary-text: #ffffff;
+  --accent: #c4a6ff;
+  --accent-bg: rgba(138, 99, 210, 0.2);
+  --accent-border: #8a63d2;
+  --glow: #b388ff;
+  --eye-red: #ff3b5c;
+  --fang-white: #f4f0ff;
+  --aura: #b388ff;
+  --aura-soft: rgba(179, 136, 255, 0.16);
+  --aura-mid: rgba(179, 136, 255, 0.25);
+  --vt-ring: #b388ff;
+
+  /* Semantic Status (eye-red reserved strictly for stuck / errors / destructive) */
+  --success: #4ade80;
+  --green: var(--success);
+  --green-bg: rgba(74, 222, 128, 0.14);
+  --green-border: rgba(74, 222, 128, 0.36);
+
+  --danger: var(--eye-red);
+  --stuck: var(--eye-red);
+  --stuck-bg: rgba(255, 59, 92, 0.14);
+  --stuck-border: rgba(255, 59, 92, 0.38);
+  --stuck-hover: rgba(255, 59, 92, 0.24);
+  --vignette-color: rgba(255, 59, 92, 0.32);
+
+  --amber: #fbbf24;
+  --amber-bg: rgba(251, 191, 36, 0.14);
+  --amber-border: rgba(251, 191, 36, 0.38);
+
+  --indigo: #b388ff;
+  --indigo-bg: rgba(138, 99, 210, 0.22);
+  --indigo-border: rgba(179, 136, 255, 0.4);
+
+  --slate: #a89bc4;
+  --slate-bg: rgba(168, 155, 196, 0.14);
+
+  /* Highlighted Panels */
+  --click-bg: rgba(138, 99, 210, 0.14);
+  --click-border: rgba(179, 136, 255, 0.38);
+  --click-input-bg: #130d1c;
+  --click-input-border: #8a63d2;
+  --critic-good-bg: rgba(74, 222, 128, 0.1);
+
+  --info-bg: rgba(138, 99, 210, 0.13);
+  --info-border: rgba(179, 136, 255, 0.32);
+  --info-item-border: rgba(179, 136, 255, 0.24);
+  --info-hover: #b388ff;
+  --info-text: #d6c2ff;
+
+  --report-border: rgba(179, 136, 255, 0.38);
+  --report-bg: linear-gradient(180deg, rgba(138, 99, 210, 0.16) 0%, #1a1325 56%);
+
+  /* Card Elevation & Focus */
+  --card-shadow: 0 2px 10px rgba(0, 0, 0, 0.32);
+  --card-hover-shadow: 0 0 0 1px rgba(179, 136, 255, 0.38), 0 8px 32px rgba(110, 79, 163, 0.35);
+  --modal-shadow: 0 16px 48px rgba(0, 0, 0, 0.65);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--glow);
+
+  /* Diff & Code */
+  --code-bg: #0b0711;
+  --code-header-bg: #181123;
+  --code-text: #ede7fa;
+  --code-muted: #8b7da8;
+  --shimmer-color: rgba(179, 136, 255, 0.22);
+}
+
+/* Reduced motion & Off mode collapse durations to instant */
+:root[data-effects='off'] {
+  --dur-micro: 0ms;
+  --dur-ui: 0ms;
+  --dur-feature: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-effects='full']):not([data-effects='subtle']) {
+    --dur-micro: 0ms;
+    --dur-ui: 0ms;
+    --dur-feature: 0ms;
+  }
+}

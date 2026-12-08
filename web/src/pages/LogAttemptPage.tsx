@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Check, History, Link2, Plus, Sparkles, X, Zap } from 'lucide-react'
+import { Check, History, Link2, Plus, Sparkles, Zap } from 'lucide-react'
 import { createAttempt, findSimilarAttempts, listPatterns, parseMetaURL } from '../api'
 import { HintLadder } from '../components/HintLadder'
+import { OutcomeIcon } from '../components/OutcomeBadge'
 import { TimerBar } from '../components/TimerBar'
+import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
+import { getThemedCopy, OUTCOME_COPY, type Theme } from '../theme/copy'
 import {
   DIFFICULTIES,
   MISTAKE_TAXONOMY,
@@ -78,6 +81,8 @@ function loadDraft(): DraftState {
 interface LogAttemptPageProps {
   prefill: ProblemPrefill | null
   refreshToken?: number
+  theme: Theme
+  flavorText: boolean
   onPrefillConsumed: () => void
   onCreated: (attempt: Attempt) => void
 }
@@ -85,9 +90,12 @@ interface LogAttemptPageProps {
 export function LogAttemptPage({
   prefill,
   refreshToken,
+  theme,
+  flavorText,
   onPrefillConsumed,
   onCreated,
 }: LogAttemptPageProps) {
+  const copy = getThemedCopy(theme)
   const [draft, setDraft] = useState<DraftState>(loadDraft)
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [knownPatterns, setKnownPatterns] = useState<string[]>([])
@@ -314,10 +322,8 @@ export function LogAttemptPage({
     <div className="page-container">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Log an attempt</h1>
-          <p className="page-subtitle">
-            Capture how you thought, where it broke, and the single insight that clicked.
-          </p>
+          <h1 className="page-title">{flavorText ? 'Log an encounter' : 'Log an attempt'}</h1>
+          <p className="page-subtitle">{copy.logSubtitle}</p>
         </div>
 
         <button
@@ -483,10 +489,13 @@ export function LogAttemptPage({
                   <button
                     key={o.value}
                     type="button"
-                    className={`pill ${draft.outcome === o.value ? `pill-selected outcome-${o.value}` : ''}`}
+                    className={`pill pill-outcome ${draft.outcome === o.value ? `pill-selected outcome-${o.value}` : ''}`}
                     onClick={() => setDraft((p) => ({ ...p, outcome: o.value }))}
+                    title={o.label}
+                    aria-label={o.label}
                   >
-                    {o.label}
+                    <OutcomeIcon outcome={o.value} size={14} />
+                    <span>{flavorText ? OUTCOME_COPY[o.value].flavor : o.label}</span>
                   </button>
                 ))}
               </div>
@@ -556,6 +565,9 @@ export function LogAttemptPage({
                   </option>
                 ))}
               </select>
+              <div style={{ marginTop: 6 }}>
+                <MistakeTypeChip mistakeType={draft.mistakeType} size="sm" />
+              </div>
             </div>
 
             {!draft.quickMode && (
@@ -593,17 +605,12 @@ export function LogAttemptPage({
                 <div className="tag-editor">
                   <div className="tag-chips">
                     {draft.patterns.map((p) => (
-                      <span key={p} className="chip">
-                        {p}
-                        <button
-                          type="button"
-                          className="chip-x"
-                          onClick={() => removePattern(p)}
-                          aria-label={`Remove ${p}`}
-                        >
-                          <X size={12} />
-                        </button>
-                      </span>
+                      <PatternTypeChip
+                        key={p}
+                        pattern={p}
+                        size="md"
+                        onRemove={() => removePattern(p)}
+                      />
                     ))}
                     <input
                       id="pattern-input"
@@ -703,7 +710,7 @@ export function LogAttemptPage({
           <section className="similar-box" aria-label="Similar past attempts">
             <div className="similar-head">
               <History size={15} />
-              <span>You&apos;ve seen something like this before</span>
+              <span>{copy.similarTitle}</span>
             </div>
             <div className="similar-list">
               {similarMatches.map((m) => (
@@ -711,7 +718,7 @@ export function LogAttemptPage({
                   <div className="similar-top">
                     <strong>{m.problem_title}</strong>
                     <div className="attempt-meta-inline">
-                      {m.mistake_type && <span className="mistake-pill">{m.mistake_type}</span>}
+                      {m.mistake_type && <MistakeTypeChip mistakeType={m.mistake_type} size="sm" />}
                       {m.reasons.map((r) => (
                         <span key={r} className="meta-tag">
                           {r}

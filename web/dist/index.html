@@ -10,17 +10,22 @@
           var saved = localStorage.getItem('dsa_journal_theme');
           var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
           document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+          var eff = localStorage.getItem('dsa_journal_effects');
+          if (!eff) {
+            eff = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'full';
+          }
+          document.documentElement.dataset.effects = eff;
         } catch (e) {}
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Silkscreen:wght@400;700&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="/assets/index-BeFqOmfe.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-ev4zAg_B.css">
+    <script type="module" crossorigin src="/assets/index-B0XutVkx.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DW20f_fw.css">
   </head>
   <body>
     <div id="root"></div>
