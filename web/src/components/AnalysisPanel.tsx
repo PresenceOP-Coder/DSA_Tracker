@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Bot, Check, Edit3, RefreshCw, Sparkles } from 'lucide-react'
 import { analyzeAttempt, getAISettings, submitAnalysisVerdict } from '../api'
+import { GAME_CONFIG } from '../theme/gameConfig'
+import { emitXpGain } from '../theme/trainerState'
 import { MistakeTypeChip } from './TypeChip'
 import {
   BUG_CLASSES,
@@ -49,8 +51,12 @@ export function AnalysisPanel({ attempt, onUpdated }: AnalysisPanelProps) {
   const handleAnalyze = async () => {
     setAnalyzing(true)
     setErr(null)
+    const wasSpecific = Boolean(latest?.result.click_quality?.specific)
     try {
-      await analyzeAttempt(attempt.id)
+      const res = await analyzeAttempt(attempt.id)
+      if (!wasSpecific && res.result.click_quality?.specific) {
+        emitXpGain(GAME_CONFIG.xp.aiSpecificClickBonus, 'AI Click Critic: Specific!')
+      }
       onUpdated()
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'AI analysis failed')

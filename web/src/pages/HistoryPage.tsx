@@ -24,6 +24,8 @@ import { EmptyStateMascot, ThemeSpinner } from '../components/Mascots'
 import { OutcomeBadge } from '../components/OutcomeBadge'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
+import type { EffectsLevel } from '../theme/effects'
+import type { EvolutionStage } from '../theme/gameConfig'
 import {
   DIFFICULTIES,
   MISTAKE_TAXONOMY,
@@ -38,11 +40,20 @@ import {
 interface HistoryPageProps {
   refreshToken: number
   theme: Theme
+  effects?: EffectsLevel
+  stage?: EvolutionStage
   flavorText: boolean
   onDeleted: () => void
 }
 
-export function HistoryPage({ refreshToken, theme, flavorText, onDeleted }: HistoryPageProps) {
+export function HistoryPage({
+  refreshToken,
+  theme,
+  effects = 'full',
+  stage = 3,
+  flavorText,
+  onDeleted,
+}: HistoryPageProps) {
   const copy = getThemedCopy(theme)
   const [attempts, setAttempts] = useState<Attempt[]>([])
   const [patterns, setPatterns] = useState<string[]>([])
@@ -291,7 +302,7 @@ export function HistoryPage({ refreshToken, theme, flavorText, onDeleted }: Hist
             </div>
           ) : attempts.length === 0 ? (
             <div className="empty-state empty-state-with-mascot">
-              <EmptyStateMascot theme={theme} />
+              <EmptyStateMascot theme={theme} stage={stage} effects={effects} />
               <p style={{ margin: 0 }}>
                 {hasFilters ? copy.historyFilteredEmpty : copy.historyEmpty}
               </p>

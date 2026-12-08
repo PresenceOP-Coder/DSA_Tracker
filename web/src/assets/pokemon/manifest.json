@@ -1,0 +1,33 @@
+{
+  "generatedAt": "2026-12-08T09:16:42.831Z",
+  "coreDexes": [
+    63,
+    64,
+    65,
+    92,
+    93,
+    94,
+    479
+  ],
+  "partyDexes": [
+    25,
+    63,
+    64,
+    65,
+    92,
+    93,
+    94,
+    133,
+    137,
+    196,
+    197,
+    479
+  ],
+  "pokedexCount": 150,
+  "items": [
+    "poke-ball",
+    "master-ball",
+    "rare-candy"
+  ],
+  "typeCount": 18
+}

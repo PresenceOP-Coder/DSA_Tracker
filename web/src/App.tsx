@@ -16,6 +16,7 @@ import { AISettingsModal } from './components/AISettingsModal'
 import { AmbientLayer } from './components/AmbientLayer'
 import { AuthGate } from './components/AuthGate'
 import { BrandMascotLogo, ThemeSpinner } from './components/Mascots'
+import { XPBar } from './components/XPBar'
 import { HistoryPage } from './pages/HistoryPage'
 import { InsightsPage } from './pages/InsightsPage'
 import { LogAttemptPage } from './pages/LogAttemptPage'
@@ -36,7 +37,9 @@ import {
   THEME_STORAGE_KEY,
   type EffectsLevel,
 } from './theme/effects'
-import type { AppConfig, ProblemPrefill } from './types'
+import { computeTrainerProgress } from './theme/gameConfig'
+import { loadXpTracking } from './theme/trainerState'
+import type { AppConfig, Attempt, ProblemPrefill, ReviewCard } from './types'
 
 type Tab = 'log' | 'review' | 'insights' | 'history'
 
@@ -52,6 +55,8 @@ export function App() {
   const [authReady, setAuthReady] = useState(false)
 
   const [tab, setTab] = useState<Tab>('log')
+  const [attempts, setAttempts] = useState<Attempt[]>([])
+  const [reviewCards, setReviewCards] = useState<ReviewCard[]>([])
   const [attemptCount, setAttemptCount] = useState<number>(0)
   const [dueCount, setDueCount] = useState<number>(0)
   const [refreshToken, setRefreshToken] = useState(0)
@@ -173,10 +178,16 @@ export function App() {
   const refreshCounts = useCallback(() => {
     if (!canLoadData) return
     listAttempts()
-      .then((list) => setAttemptCount(list.length))
+      .then((list) => {
+        setAttempts(list)
+        setAttemptCount(list.length)
+      })
       .catch(() => {})
-    getDueReviews(false)
-      .then((res) => setDueCount(res.due_count))
+    getDueReviews(true)
+      .then((res) => {
+        setReviewCards(res.cards)
+        setDueCount(res.due_count)
+      })
       .catch(() => {})
     getAISettings()
       .then((s) => setAiConfigured(s.configured))
@@ -217,13 +228,22 @@ export function App() {
     return <AuthGate supabase={supabase} theme={theme} onToggleTheme={toggleTheme} />
   }
 
+  const xpTracking = loadXpTracking()
+  const trainerProgress = computeTrainerProgress({
+    attempts,
+    reviewCards,
+    extraReviewBonusXp: xpTracking.extraReviewBonusXp,
+    goodOrEasyCount: xpTracking.goodOrEasyCount,
+    weeklyReviewsCount: xpTracking.weeklyReviewTimestamps.length,
+  })
+
   return (
     <div className="app-shell">
-      <AmbientLayer theme={theme} effects={effects} />
+      <AmbientLayer theme={theme} effects={effects} stage={trainerProgress.stage} />
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
-            <BrandMascotLogo theme={theme} />
+            <BrandMascotLogo theme={theme} stage={trainerProgress.stage} />
             <span className="brand-name">DSA Mistake Journal</span>
             <span className="brand-badge" title={copy.personaName}>
               {copy.appSubtitle}
@@ -359,11 +379,14 @@ export function App() {
         </div>
       </header>
 
+      <XPBar progress={trainerProgress} theme={theme} effects={effects} />
+
       <main className="main-content">
         {tab === 'log' && (
           <LogAttemptPage
             key="log"
             prefill={prefill}
+            attempts={attempts}
             refreshToken={refreshToken}
             theme={theme}
             effects={effects}
@@ -378,6 +401,7 @@ export function App() {
             refreshToken={refreshToken}
             theme={theme}
             effects={effects}
+            stage={trainerProgress.stage}
             flavorText={flavorText}
             onReviewed={bumpRefresh}
             onResolveBlind={handleResolveBlind}
@@ -390,6 +414,7 @@ export function App() {
             theme={theme}
             effects={effects}
             flavorText={flavorText}
+            trainerProgress={trainerProgress}
           />
         )}
         {tab === 'history' && (
@@ -397,6 +422,8 @@ export function App() {
             key="history"
             refreshToken={refreshToken}
             theme={theme}
+            effects={effects}
+            stage={trainerProgress.stage}
             flavorText={flavorText}
             onDeleted={bumpRefresh}
           />

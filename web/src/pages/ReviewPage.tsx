@@ -14,6 +14,8 @@ import { OutcomeBadge } from '../components/OutcomeBadge'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
 import { prefersReducedMotion, type EffectsLevel } from '../theme/effects'
+import type { EvolutionStage } from '../theme/gameConfig'
+import { recordReviewAction } from '../theme/trainerState'
 import {
   formatDuration,
   formatIntervalDays,
@@ -27,6 +29,7 @@ interface ReviewPageProps {
   refreshToken: number
   theme: Theme
   effects: EffectsLevel
+  stage?: EvolutionStage
   flavorText: boolean
   onReviewed: () => void
   onResolveBlind: (problem: ProblemPrefill) => void
@@ -36,6 +39,7 @@ export function ReviewPage({
   refreshToken,
   theme,
   effects,
+  stage = 3,
   flavorText,
   onReviewed,
   onResolveBlind,
@@ -93,6 +97,7 @@ export function ReviewPage({
           answerReview(currentCard.id, rating),
           useMotion ? new Promise<void>((r) => window.setTimeout(r, 220)) : Promise.resolve(),
         ])
+        recordReviewAction(rating)
         setReviewedInSession((n) => n + 1)
         setData((prev) => {
           if (!prev) return prev
@@ -192,7 +197,7 @@ export function ReviewPage({
         </div>
       ) : !currentCard ? (
         <div className="review-empty-card">
-          <EmptyStateMascot theme={theme} />
+          <EmptyStateMascot theme={theme} stage={stage} effects={effects} />
           <h2>{copy.reviewEmptyTitle}</h2>
           <p className="muted">
             {data?.total_cards === 0

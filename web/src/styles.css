@@ -2957,7 +2957,325 @@ body {
   animation: none !important;
 }
 
+/* ==========================================================================
+   Follow-up Commit 1: Pixel Sprites, XP Bar, and Trainer Card
+   ========================================================================== */
+
+.pixel-sprite {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.mascot-logo {
+  object-fit: contain;
+}
+
+/* Header XP strip */
+.xpbar-strip {
+  position: relative;
+  z-index: 15;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 20px;
+}
+
+.xpbar-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.xpbar-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.xpbar-level {
+  font-family: var(--font-pixel);
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.xpbar-companion {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.xpbar-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.xpbar-fill {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--primary) 0%, var(--aura) 100%);
+  transition: transform var(--dur-feature) var(--ease-out);
+  will-change: transform;
+}
+
+.xpbar-numbers {
+  position: relative;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.xp-float-badge {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 6px;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-text);
+  box-shadow: var(--card-hover-shadow);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.xp-float-anim {
+  animation: xp-float-rise 1.4s var(--ease-out) forwards;
+}
+
+@keyframes xp-float-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.9);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px) scale(1);
+  }
+}
+
+.levelup-pill {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--success);
+  color: var(--primary-text);
+}
+
+.levelup-burst {
+  animation: nav-bump 450ms var(--ease-out);
+}
+
+/* Trainer Card */
+.trainer-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.trainer-card-main {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 18px;
+  align-items: center;
+}
+
+.trainer-art-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: radial-gradient(circle at center, var(--aura-soft) 0%, var(--bg) 78%);
+  border: 1px solid var(--border);
+  min-width: 144px;
+}
+
+.trainer-artwork {
+  object-fit: contain;
+}
+
+.trainer-stage-chip {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.trainer-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.trainer-eyebrow {
+  font-family: var(--font-pixel);
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.trainer-name {
+  margin: 2px 0 0;
+  font-size: 22px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.trainer-lv-pill {
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.trainer-mastery-box {
+  text-align: right;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.trainer-mastery-num {
+  display: block;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1.1;
+  color: var(--accent);
+}
+
+.trainer-mastery-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.trainer-xp-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.trainer-xp-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.trainer-xp-track {
+  height: 10px;
+}
+
+.trainer-badges-section {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.trainer-badges-head {
+  margin-bottom: 8px;
+}
+
+.trainer-badges-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 8px;
+}
+
+.trainer-badge {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.trainer-badge.earned {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+}
+
+.trainer-badge.locked {
+  opacity: 0.72;
+}
+
+.trainer-badge-icon.dimmed {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.trainer-badge-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.trainer-badge-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.badge-check {
+  color: var(--success);
+}
+
+.badge-lock {
+  color: var(--muted);
+}
+
+.trainer-badge-progress {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
 @media (max-width: 860px) {
+  .xpbar-inner {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .trainer-card-main {
+    grid-template-columns: 1fr;
+  }
   .user-email {
     display: none;
   }

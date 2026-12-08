@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Theme } from '../theme/copy'
 import type { EffectsLevel } from '../theme/effects'
+import type { EvolutionStage } from '../theme/gameConfig'
+import { getMascotStageAssets } from '../theme/pokemonAssets'
 
 interface AmbientLayerProps {
   theme: Theme
   effects: EffectsLevel
+  stage?: EvolutionStage
 }
 
 const TWINKLE_DOTS = [
@@ -20,24 +23,19 @@ const TWINKLE_DOTS = [
   { left: '68%', top: '78%', delay: '0.7s', dur: '3.7s' },
 ]
 
-export function AmbientLayer({ theme, effects }: AmbientLayerProps) {
+export function AmbientLayer({ theme, effects, stage = 3 }: AmbientLayerProps) {
   const [paused, setPaused] = useState(() =>
     typeof document !== 'undefined' ? document.hidden : false
   )
   const [inputFocused, setInputFocused] = useState(false)
-  const [blinking, setBlinking] = useState(false)
   const [mood, setMood] = useState<'idle' | 'stuck' | 'saved'>('idle')
-  const leftPupilRef = useRef<SVGCircleElement>(null)
-  const rightPupilRef = useRef<SVGCircleElement>(null)
 
-  // Pause all ambient animations when document is hidden
   useEffect(() => {
     const onVis = () => setPaused(document.hidden)
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [])
 
-  // Fade Gengar peeker while typing in any input/textarea
   useEffect(() => {
     if (effects !== 'full' || theme !== 'dark') return
     const isField = (el: EventTarget | null) =>
@@ -49,8 +47,7 @@ export function AmbientLayer({ theme, effects }: AmbientLayerProps) {
       if (isField(e.target)) setInputFocused(true)
     }
     const onFocusOut = () => {
-      const active = document.activeElement
-      setInputFocused(isField(active))
+      setInputFocused(isField(document.activeElement))
     }
     document.addEventListener('focusin', onFocusIn)
     document.addEventListener('focusout', onFocusOut)
@@ -60,68 +57,6 @@ export function AmbientLayer({ theme, effects }: AmbientLayerProps) {
     }
   }, [effects, theme])
 
-  // Pointer tracking for Gengar peeker (rAF-throttled)
-  useEffect(() => {
-    if (effects !== 'full' || theme !== 'dark' || paused) return
-    let rafId = 0
-    let latestX = window.innerWidth / 2
-    let latestY = window.innerHeight / 2
-
-    const applyPupils = () => {
-      rafId = 0
-      const anchorX = window.innerWidth - 44
-      const anchorY = window.innerHeight - 40
-      const dx = latestX - anchorX
-      const dy = latestY - anchorY
-      const dist = Math.hypot(dx, dy) || 1
-      const maxOffset = 2.6
-      const ox = (dx / dist) * Math.min(maxOffset, dist / 90)
-      const oy = (dy / dist) * Math.min(maxOffset, dist / 90)
-      const t = `translate(${ox.toFixed(2)}px, ${oy.toFixed(2)}px)`
-      if (leftPupilRef.current) leftPupilRef.current.style.transform = t
-      if (rightPupilRef.current) rightPupilRef.current.style.transform = t
-    }
-
-    const onMove = (e: PointerEvent) => {
-      latestX = e.clientX
-      latestY = e.clientY
-      if (!rafId) {
-        rafId = window.requestAnimationFrame(applyPupils)
-      }
-    }
-
-    window.addEventListener('pointermove', onMove, { passive: true })
-    return () => {
-      window.removeEventListener('pointermove', onMove)
-      if (rafId) window.cancelAnimationFrame(rafId)
-    }
-  }, [effects, theme, paused])
-
-  // Random 4-7s blink for Gengar peeker
-  useEffect(() => {
-    if (effects !== 'full' || theme !== 'dark' || paused) return
-    let timeoutId = 0
-    let blinkTimeoutId = 0
-
-    const scheduleBlink = () => {
-      const waitMs = 4000 + Math.random() * 3000
-      timeoutId = window.setTimeout(() => {
-        setBlinking(true)
-        blinkTimeoutId = window.setTimeout(() => {
-          setBlinking(false)
-          scheduleBlink()
-        }, 160)
-      }, waitMs)
-    }
-    scheduleBlink()
-
-    return () => {
-      window.clearTimeout(timeoutId)
-      window.clearTimeout(blinkTimeoutId)
-    }
-  }, [effects, theme, paused])
-
-  // React to stuck (1s eye-red widen) and save (1.2s fanged grin) events
   useEffect(() => {
     if (effects !== 'full' || theme !== 'dark') return
     let timer = 0
@@ -149,52 +84,30 @@ export function AmbientLayer({ theme, effects }: AmbientLayerProps) {
   }
 
   if (theme === 'dark') {
+    const darkSprite = getMascotStageAssets('dark', stage)
     return (
-      <div
-        className={`ambient-root ${paused ? 'ambient-paused' : ''}`}
-        aria-hidden="true"
-      >
-        {/* Ambient layer 1 & 2: two drifting blurred violet gradients */}
+      <div className={`ambient-root ${paused ? 'ambient-paused' : ''}`} aria-hidden="true">
         <div className="gengar-mist gengar-mist-a" />
         <div className="gengar-mist gengar-mist-b" />
-
-        {/* Ambient layer 3: Gengar peeker in bottom-right */}
         <div
           className={`gengar-peeker ${inputFocused ? 'dimmed' : ''} ${
             mood === 'stuck' ? 'is-stuck' : mood === 'saved' ? 'is-saved' : ''
           }`}
         >
-          <svg viewBox="0 0 64 48" width="56" height="42">
-            <g className={`peeker-eyes ${blinking ? 'blinking' : ''}`}>
-              <path d="M10 14 27 20 12 25Z" fill="var(--eye-red)" />
-              <path d="M54 14 37 20 52 25Z" fill="var(--eye-red)" />
-              <circle ref={leftPupilRef} cx="17" cy="20" r="2.2" fill="var(--bg)" />
-              <circle ref={rightPupilRef} cx="47" cy="20" r="2.2" fill="var(--bg)" />
-            </g>
-            {mood === 'saved' && (
-              <g className="peeker-grin">
-                <path
-                  d="M15 31c7 8 27 8 34 0-5 4-29 4-34 0Z"
-                  fill="var(--fang-white)"
-                  stroke="var(--fang-white)"
-                  strokeWidth="1.5"
-                  strokeLinejoin="round"
-                />
-                <path d="M23 32v4M32 33v4M41 32v4" stroke="var(--bg)" strokeWidth="1.3" />
-              </g>
-            )}
-          </svg>
+          <img
+            src={darkSprite.animatedUrl}
+            width={56}
+            height={56}
+            alt=""
+            className="pixel-sprite"
+          />
         </div>
       </div>
     )
   }
 
-  // Light / Alakazam: breathing aura + ~10 CSS-only twinkling dots (2 ambient layers)
   return (
-    <div
-      className={`ambient-root ${paused ? 'ambient-paused' : ''}`}
-      aria-hidden="true"
-    >
+    <div className={`ambient-root ${paused ? 'ambient-paused' : ''}`} aria-hidden="true">
       <div className="alakazam-aura" />
       <div className="alakazam-twinkles">
         {TWINKLE_DOTS.map((d, i) => (

@@ -13,9 +13,11 @@ import {
 import { generateReport, getAISettings, getInsights, getLatestReport } from '../api'
 import { EmptyStateMascot } from '../components/Mascots'
 import { OutcomeBadge } from '../components/OutcomeBadge'
+import { TrainerCard } from '../components/TrainerCard'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
 import { prefersReducedMotion, type EffectsLevel } from '../theme/effects'
+import type { ComputedTrainerProgress } from '../theme/gameConfig'
 import { formatDuration, type AggregateReport, type InsightsReport } from '../types'
 
 interface InsightsPageProps {
@@ -23,6 +25,7 @@ interface InsightsPageProps {
   theme: Theme
   effects: EffectsLevel
   flavorText: boolean
+  trainerProgress?: ComputedTrainerProgress
 }
 
 function pct(value: number): string {
@@ -55,7 +58,13 @@ function useCountUp(target: number, enabled: boolean, durationMs = 700): number 
   return val
 }
 
-export function InsightsPage({ refreshToken, theme, effects, flavorText }: InsightsPageProps) {
+export function InsightsPage({
+  refreshToken,
+  theme,
+  effects,
+  flavorText,
+  trainerProgress,
+}: InsightsPageProps) {
   const copy = getThemedCopy(theme)
   const [report, setReport] = useState<InsightsReport | null>(null)
   const [aiReport, setAiReport] = useState<AggregateReport | null>(null)
@@ -180,9 +189,15 @@ export function InsightsPage({ refreshToken, theme, effects, flavorText }: Insig
         </div>
       </div>
 
+      {trainerProgress && (
+        <div style={{ marginBottom: 16 }}>
+          <TrainerCard progress={trainerProgress} theme={theme} effects={effects} />
+        </div>
+      )}
+
       {summary.total_attempts === 0 ? (
         <div className="empty-state empty-state-with-mascot">
-          <EmptyStateMascot theme={theme} />
+          <EmptyStateMascot theme={theme} stage={trainerProgress?.stage} effects={effects} />
           <p style={{ margin: 0 }}>{copy.insightsEmpty}</p>
         </div>
       ) : (

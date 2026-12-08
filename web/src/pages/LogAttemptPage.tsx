@@ -8,6 +8,8 @@ import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, OUTCOME_COPY, type Theme } from '../theme/copy'
 import type { EffectsLevel } from '../theme/effects'
 import { launchSaveFlight } from '../theme/flight'
+import { computeAttemptXpDelta, isFailedOutcome } from '../theme/gameConfig'
+import { emitXpGain } from '../theme/trainerState'
 import {
   DIFFICULTIES,
   MISTAKE_TAXONOMY,
@@ -82,6 +84,7 @@ function loadDraft(): DraftState {
 
 interface LogAttemptPageProps {
   prefill: ProblemPrefill | null
+  attempts?: Attempt[]
   refreshToken?: number
   theme: Theme
   effects: EffectsLevel
@@ -92,6 +95,7 @@ interface LogAttemptPageProps {
 
 export function LogAttemptPage({
   prefill,
+  attempts = [],
   refreshToken,
   theme,
   effects,
@@ -299,6 +303,23 @@ export function LogAttemptPage({
         patterns: draft.patterns,
         stuck_events: draft.stuckEvents,
       })
+
+      const hadPriorFailure =
+        created.outcome === 'solo' &&
+        attempts.some(
+          (a) =>
+            a.problem_id === created.problem_id &&
+            (isFailedOutcome(a.outcome) || a.outcome === 'hint')
+        )
+      const xpEarned = computeAttemptXpDelta({
+        difficulty: created.problem.difficulty,
+        click: created.click,
+        aiSpecific: false,
+        isRedemption: hadPriorFailure,
+      })
+      if (xpEarned > 0) {
+        emitXpGain(xpEarned, hadPriorFailure ? 'Blind redemption!' : 'Specific click logged')
+      }
 
       setDraft({ ...DEFAULT_DRAFT, quickMode: draft.quickMode })
       setSuggestedTags([])
