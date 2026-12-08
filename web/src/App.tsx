@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
 import {
   BarChart3,
-  BookOpen,
   History,
   KeyRound,
   Layers,
@@ -14,7 +13,9 @@ import {
 } from 'lucide-react'
 import { getAISettings, getAppConfig, getDueReviews, listAttempts, setAuthTokenProvider } from './api'
 import { AISettingsModal } from './components/AISettingsModal'
+import { AmbientLayer } from './components/AmbientLayer'
 import { AuthGate } from './components/AuthGate'
+import { BrandMascotLogo, ThemeSpinner } from './components/Mascots'
 import { HistoryPage } from './pages/HistoryPage'
 import { InsightsPage } from './pages/InsightsPage'
 import { LogAttemptPage } from './pages/LogAttemptPage'
@@ -179,7 +180,9 @@ export function App() {
   if (!authReady) {
     return (
       <div className="auth-shell">
-        <div className="empty-state">Loading journal...</div>
+        <div className="empty-state">
+          <ThemeSpinner theme={theme} label="Loading journal..." />
+        </div>
       </div>
     )
   }
@@ -190,10 +193,11 @@ export function App() {
 
   return (
     <div className="app-shell">
+      <AmbientLayer theme={theme} effects={effects} />
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
-            <BookOpen size={18} className="brand-icon" />
+            <BrandMascotLogo theme={theme} />
             <span className="brand-name">DSA Mistake Journal</span>
             <span className="brand-badge" title={copy.personaName}>
               {copy.appSubtitle}

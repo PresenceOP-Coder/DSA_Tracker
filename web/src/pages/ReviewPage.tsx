@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  CheckCircle2,
   ExternalLink,
   Eye,
   Flame,
@@ -9,6 +8,7 @@ import {
 } from 'lucide-react'
 import { answerReview, getDueReviews } from '../api'
 import { CodeDiff } from '../components/CodeDiff'
+import { EmptyStateMascot, ThemeSpinner } from '../components/Mascots'
 import { OutcomeBadge } from '../components/OutcomeBadge'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
@@ -164,10 +164,12 @@ export function ReviewPage({
       )}
 
       {loading ? (
-        <div className="empty-state">Loading due cards...</div>
+        <div className="empty-state">
+          <ThemeSpinner theme={theme} label="Loading due cards..." />
+        </div>
       ) : !currentCard ? (
         <div className="review-empty-card">
-          <CheckCircle2 size={36} className="review-done-icon" />
+          <EmptyStateMascot theme={theme} />
           <h2>{copy.reviewEmptyTitle}</h2>
           <p className="muted">
             {data?.total_cards === 0

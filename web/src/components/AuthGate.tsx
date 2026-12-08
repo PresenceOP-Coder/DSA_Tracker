@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { BookOpen, Lock, Moon, Sun } from 'lucide-react'
+import { Lock, Moon, Sun } from 'lucide-react'
 import type { Theme } from '../theme/copy'
+import { BrandMascotLogo } from './Mascots'
 
 interface AuthGateProps {
   supabase: SupabaseClient
@@ -54,7 +55,7 @@ export function AuthGate({ supabase, theme, onToggleTheme }: AuthGateProps) {
       <div className="auth-card">
         <div className="auth-brand" style={{ justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
-            <BookOpen size={22} className="brand-icon" />
+            <BrandMascotLogo theme={theme} />
             <h1 className="auth-title">DSA Mistake Journal</h1>
           </div>
           <button

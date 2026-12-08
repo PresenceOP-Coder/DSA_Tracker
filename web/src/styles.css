@@ -2200,6 +2200,253 @@ body {
   gap: 6px;
 }
 
+/* Always-visible focus-visible rings */
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Card hover lift & themed glow border */
+.attempt-card,
+.insight-panel,
+.kpi-card,
+.review-card,
+.form-card,
+.timer-card,
+.hint-card {
+  box-shadow: var(--card-shadow);
+  transition: transform var(--dur-micro) var(--ease-out),
+    box-shadow var(--dur-ui) var(--ease-out),
+    border-color var(--dur-ui) var(--ease-out);
+}
+
+.attempt-card:hover,
+.insight-panel:hover,
+.kpi-card:hover,
+.review-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--card-hover-shadow);
+}
+
+/* Mascots & Spinner */
+.mascot-logo {
+  flex-shrink: 0;
+}
+
+.empty-state-with-mascot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.theme-spinner-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.theme-spinner {
+  animation: mascot-orbit 1.4s linear infinite;
+}
+
+.alakazam-spoons-orbit {
+  transform-origin: 48px 48px;
+  animation: mascot-orbit 14s linear infinite;
+}
+
+.gengar-sway {
+  transform-origin: 48px 56px;
+  animation: gengar-sway 3.6s ease-in-out infinite;
+}
+
+.gengar-grin-pulse {
+  animation: gengar-grin 3.6s ease-in-out infinite;
+}
+
+@keyframes mascot-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gengar-sway {
+  0%,
+  100% {
+    transform: translateX(-2px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateX(2px) rotate(1.5deg);
+  }
+}
+
+@keyframes gengar-grin {
+  0%,
+  100% {
+    opacity: 0.82;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Ambient layers (Full effects only) */
+.ambient-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.topbar,
+.main-content {
+  position: relative;
+  z-index: 1;
+}
+
+.topbar {
+  z-index: 20;
+}
+
+.ambient-paused *,
+:root[data-effects='off'] * {
+  animation-play-state: paused !important;
+}
+
+.gengar-mist {
+  position: absolute;
+  width: 560px;
+  height: 560px;
+  border-radius: 50%;
+  filter: blur(60px);
+  opacity: 0.19;
+  will-change: transform;
+}
+
+.gengar-mist-a {
+  top: -140px;
+  left: -120px;
+  background: radial-gradient(circle, rgba(138, 99, 210, 0.85) 0%, transparent 70%);
+  animation: mist-drift-a 34s ease-in-out infinite;
+}
+
+.gengar-mist-b {
+  bottom: -180px;
+  right: -120px;
+  background: radial-gradient(circle, rgba(179, 136, 255, 0.75) 0%, transparent 70%);
+  animation: mist-drift-b 40s ease-in-out infinite;
+}
+
+@keyframes mist-drift-a {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(90px, 60px, 0) scale(1.08);
+  }
+}
+
+@keyframes mist-drift-b {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-80px, -50px, 0) scale(1.06);
+  }
+}
+
+.gengar-peeker {
+  position: fixed;
+  right: 16px;
+  bottom: 14px;
+  opacity: 0.82;
+  transition: opacity var(--dur-ui) var(--ease-out), transform var(--dur-ui) var(--ease-out);
+  will-change: transform, opacity;
+}
+
+.gengar-peeker.dimmed {
+  opacity: 0.25;
+}
+
+.gengar-peeker.is-stuck {
+  transform: scale(1.16);
+}
+
+.gengar-peeker.is-saved {
+  transform: translateY(-4px) scale(1.06);
+}
+
+.peeker-eyes {
+  transform-origin: 32px 20px;
+  transition: transform 120ms ease;
+}
+
+.peeker-eyes.blinking {
+  transform: scaleY(0.1);
+}
+
+.alakazam-aura {
+  position: fixed;
+  top: -80px;
+  left: 50%;
+  width: 680px;
+  height: 360px;
+  margin-left: -340px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--aura-mid) 0%, var(--accent-bg) 42%, transparent 72%);
+  filter: blur(42px);
+  opacity: 0.75;
+  animation: aura-breathe 8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes aura-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.9;
+  }
+}
+
+.alakazam-twinkles {
+  position: fixed;
+  inset: 0;
+}
+
+.twinkle-dot {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 6px var(--aura);
+  opacity: 0;
+  animation: twinkle-dot 4s ease-in-out infinite;
+}
+
+@keyframes twinkle-dot {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.15);
+  }
+}
+
 @media (max-width: 860px) {
   .user-email {
     display: none;

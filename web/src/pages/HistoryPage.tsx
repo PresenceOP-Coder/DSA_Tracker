@@ -20,6 +20,7 @@ import {
 } from '../api'
 import { AnalysisPanel } from '../components/AnalysisPanel'
 import { CodeDiff } from '../components/CodeDiff'
+import { EmptyStateMascot, ThemeSpinner } from '../components/Mascots'
 import { OutcomeBadge } from '../components/OutcomeBadge'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
@@ -285,10 +286,15 @@ export function HistoryPage({ refreshToken, theme, flavorText, onDeleted }: Hist
       <div className={`history-layout ${selected ? 'has-detail' : ''}`}>
         <div className="attempt-list">
           {loading ? (
-            <div className="empty-state">Loading attempts...</div>
-          ) : attempts.length === 0 ? (
             <div className="empty-state">
-              {hasFilters ? copy.historyFilteredEmpty : copy.historyEmpty}
+              <ThemeSpinner theme={theme} label="Loading attempts..." />
+            </div>
+          ) : attempts.length === 0 ? (
+            <div className="empty-state empty-state-with-mascot">
+              <EmptyStateMascot theme={theme} />
+              <p style={{ margin: 0 }}>
+                {hasFilters ? copy.historyFilteredEmpty : copy.historyEmpty}
+              </p>
             </div>
           ) : (
             attempts.map((a) => (

@@ -11,6 +11,7 @@ import {
   Target,
 } from 'lucide-react'
 import { generateReport, getAISettings, getInsights, getLatestReport } from '../api'
+import { EmptyStateMascot, ThemeSpinner } from '../components/Mascots'
 import { OutcomeBadge } from '../components/OutcomeBadge'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
@@ -78,7 +79,9 @@ export function InsightsPage({ refreshToken, theme, flavorText }: InsightsPagePr
   if (loading) {
     return (
       <div className="page-container">
-        <div className="empty-state">Computing SQL insights...</div>
+        <div className="empty-state">
+          <ThemeSpinner theme={theme} label="Computing SQL insights..." />
+        </div>
       </div>
     )
   }
@@ -112,7 +115,10 @@ export function InsightsPage({ refreshToken, theme, flavorText }: InsightsPagePr
       </div>
 
       {summary.total_attempts === 0 ? (
-        <div className="empty-state">{copy.insightsEmpty}</div>
+        <div className="empty-state empty-state-with-mascot">
+          <EmptyStateMascot theme={theme} />
+          <p style={{ margin: 0 }}>{copy.insightsEmpty}</p>
+        </div>
       ) : (
         <div className="insights-stack">
           {/* AI Aggregate Report & Targeted Practice */}
