@@ -60,7 +60,11 @@ type Verifier struct {
 
 func NewSupabaseVerifierFromEnv() *Verifier {
 	supaURL := strings.TrimRight(strings.TrimSpace(os.Getenv("SUPABASE_URL")), "/")
+	supaURL = strings.TrimSuffix(supaURL, "/rest/v1")
 	anonKey := strings.TrimSpace(os.Getenv("SUPABASE_ANON_KEY"))
+	if anonKey == "" {
+		anonKey = strings.TrimSpace(os.Getenv("SUPABASE_PUBLISHABLE_KEY"))
+	}
 	jwtSecret := strings.TrimSpace(os.Getenv("SUPABASE_JWT_SECRET"))
 
 	jwksURL := ""
