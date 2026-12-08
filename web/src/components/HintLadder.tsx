@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronUp, HelpCircle } from 'lucide-react'
 import { getAISettings, requestHint } from '../api'
+import type { Theme } from '../theme/copy'
+import type { EffectsLevel } from '../theme/effects'
 import type { HintResponse } from '../types'
 
 const LEVEL_NAMES = ['Pattern category', 'Data structure / state', 'Key observation']
@@ -12,8 +14,60 @@ interface HintLadderProps {
   firstInstinct: string
   stuckReason: string
   hints: HintResponse[]
+  theme?: Theme
+  effects?: EffectsLevel
   refreshToken?: number
   onHintReceived: (hint: HintResponse) => void
+}
+
+function HintPip({ filled, theme }: { filled: boolean; theme: Theme }) {
+  if (theme === 'dark') {
+    return (
+      <svg
+        width="16"
+        height="12"
+        viewBox="0 0 18 12"
+        className={`hint-pip ${filled ? 'filled' : 'empty'}`}
+        aria-hidden="true"
+      >
+        {filled ? (
+          <>
+            <path d="M1 6c2.5-4.5 13.5-4.5 16 0-2.5 4.5-13.5 4.5-16 0z" fill="var(--eye-red)" />
+            <circle cx="9" cy="6" r="2.2" fill="var(--bg)" />
+          </>
+        ) : (
+          <path d="M2 6h14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        )}
+      </svg>
+    )
+  }
+
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      className={`hint-pip ${filled ? 'filled' : 'empty'}`}
+      aria-hidden="true"
+    >
+      <ellipse
+        cx="10.5"
+        cy="4.8"
+        rx="3.2"
+        ry="2.5"
+        transform="rotate(-25 10.5 4.8)"
+        fill={filled ? 'var(--primary)' : 'none'}
+        stroke={filled ? 'var(--armor-brown)' : 'currentColor'}
+        strokeWidth="1.3"
+      />
+      <path
+        d="M8.4 6.9L3 13"
+        stroke={filled ? 'var(--armor-brown)' : 'currentColor'}
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
 }
 
 export function HintLadder({
@@ -23,6 +77,8 @@ export function HintLadder({
   firstInstinct,
   stuckReason,
   hints,
+  theme = 'light',
+  effects = 'full',
   refreshToken,
   onHintReceived,
 }: HintLadderProps) {
@@ -69,9 +125,15 @@ export function HintLadder({
         <button type="button" className="hint-toggle" onClick={() => setOpen((o) => !o)}>
           <HelpCircle size={15} />
           <span>Hint ladder</span>
-          {hints.length > 0 && (
-            <span className="meta-tag diff-medium">Level {hints.length} / 3 used</span>
-          )}
+          <span
+            className="hint-pip-row"
+            aria-label={`Level ${hints.length} of 3 hints used`}
+            title={`Level ${hints.length} / 3 hints used`}
+          >
+            {[1, 2, 3].map((lvl) => (
+              <HintPip key={lvl} filled={lvl <= hints.length} theme={theme} />
+            ))}
+          </span>
           {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
         </button>
 
@@ -108,7 +170,10 @@ export function HintLadder({
           {hints.length > 0 && (
             <div className="hint-steps">
               {hints.map((h) => (
-                <div key={h.level} className="hint-step">
+                <div
+                  key={h.level}
+                  className={`hint-step ${effects !== 'off' ? 'hint-step-materialize' : ''}`}
+                >
                   <span className="hint-level-tag">
                     L{h.level} · {h.label}
                   </span>

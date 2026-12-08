@@ -58,6 +58,21 @@ export function App() {
   const [prefill, setPrefill] = useState<ProblemPrefill | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [aiConfigured, setAiConfigured] = useState(false)
+  const [reviewBump, setReviewBump] = useState(false)
+
+  useEffect(() => {
+    let tid: number | undefined
+    const onLanded = () => {
+      setReviewBump(true)
+      window.clearTimeout(tid)
+      tid = window.setTimeout(() => setReviewBump(false), 320)
+    }
+    window.addEventListener('dsa:flight-landed', onLanded)
+    return () => {
+      window.removeEventListener('dsa:flight-landed', onLanded)
+      window.clearTimeout(tid)
+    }
+  }, [])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -217,7 +232,8 @@ export function App() {
             </button>
             <button
               type="button"
-              className={`nav-tab ${tab === 'review' ? 'active' : ''}`}
+              data-review-nav="true"
+              className={`nav-tab ${tab === 'review' ? 'active' : ''} ${reviewBump ? 'nav-tab-bump' : ''}`}
               onClick={() => setTab('review')}
               title={NAV_LABELS_BASE.review}
               aria-label={NAV_LABELS_BASE.review}
@@ -339,6 +355,7 @@ export function App() {
             prefill={prefill}
             refreshToken={refreshToken}
             theme={theme}
+            effects={effects}
             flavorText={flavorText}
             onPrefillConsumed={clearPrefill}
             onCreated={bumpRefresh}
@@ -349,6 +366,7 @@ export function App() {
             key="review"
             refreshToken={refreshToken}
             theme={theme}
+            effects={effects}
             flavorText={flavorText}
             onReviewed={bumpRefresh}
             onResolveBlind={handleResolveBlind}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, History, Link2, Plus, Sparkles, Zap } from 'lucide-react'
 import { createAttempt, findSimilarAttempts, listPatterns, parseMetaURL } from '../api'
 import { HintLadder } from '../components/HintLadder'
@@ -6,6 +6,8 @@ import { OutcomeIcon } from '../components/OutcomeBadge'
 import { TimerBar } from '../components/TimerBar'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, OUTCOME_COPY, type Theme } from '../theme/copy'
+import type { EffectsLevel } from '../theme/effects'
+import { launchSaveFlight } from '../theme/flight'
 import {
   DIFFICULTIES,
   MISTAKE_TAXONOMY,
@@ -82,6 +84,7 @@ interface LogAttemptPageProps {
   prefill: ProblemPrefill | null
   refreshToken?: number
   theme: Theme
+  effects: EffectsLevel
   flavorText: boolean
   onPrefillConsumed: () => void
   onCreated: (attempt: Attempt) => void
@@ -91,11 +94,13 @@ export function LogAttemptPage({
   prefill,
   refreshToken,
   theme,
+  effects,
   flavorText,
   onPrefillConsumed,
   onCreated,
 }: LogAttemptPageProps) {
   const copy = getThemedCopy(theme)
+  const saveBtnRef = useRef<HTMLButtonElement>(null)
   const [draft, setDraft] = useState<DraftState>(loadDraft)
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [knownPatterns, setKnownPatterns] = useState<string[]>([])
@@ -302,6 +307,8 @@ export function LogAttemptPage({
       listPatterns()
         .then(setKnownPatterns)
         .catch(() => {})
+      const targetEl = document.querySelector<HTMLElement>('[data-review-nav="true"]')
+      launchSaveFlight(saveBtnRef.current, targetEl, theme, effects)
       onCreated(created)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save attempt')
@@ -341,6 +348,7 @@ export function LogAttemptPage({
         elapsedSec={elapsedSec}
         isRunning={draft.runningSinceMs !== null}
         stuckEvents={draft.stuckEvents}
+        effects={effects}
         onToggleRun={toggleTimer}
         onReset={resetTimer}
         onSetElapsed={setElapsedManual}
@@ -362,6 +370,8 @@ export function LogAttemptPage({
         firstInstinct={draft.firstInstinct}
         stuckReason={draft.stuckReason}
         hints={draft.hints}
+        theme={theme}
+        effects={effects}
         refreshToken={refreshToken}
         onHintReceived={(h) =>
           setDraft((prev) => ({
@@ -747,7 +757,12 @@ export function LogAttemptPage({
             >
               Clear form
             </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
+            <button
+              ref={saveBtnRef}
+              type="submit"
+              className="btn btn-primary"
+              disabled={submitting}
+            >
               {submitting ? 'Saving...' : 'Save attempt'}
             </button>
           </div>

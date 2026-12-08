@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  Check,
   ExternalLink,
   Eye,
   Flame,
@@ -12,6 +13,7 @@ import { EmptyStateMascot, ThemeSpinner } from '../components/Mascots'
 import { OutcomeBadge } from '../components/OutcomeBadge'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
+import { prefersReducedMotion, type EffectsLevel } from '../theme/effects'
 import {
   formatDuration,
   formatIntervalDays,
@@ -24,6 +26,7 @@ import {
 interface ReviewPageProps {
   refreshToken: number
   theme: Theme
+  effects: EffectsLevel
   flavorText: boolean
   onReviewed: () => void
   onResolveBlind: (problem: ProblemPrefill) => void
@@ -32,6 +35,7 @@ interface ReviewPageProps {
 export function ReviewPage({
   refreshToken,
   theme,
+  effects,
   flavorText,
   onReviewed,
   onResolveBlind,
@@ -41,6 +45,8 @@ export function ReviewPage({
   const [practiceAhead, setPracticeAhead] = useState(false)
   const [loading, setLoading] = useState(true)
   const [revealed, setRevealed] = useState(false)
+  const [revealBurst, setRevealBurst] = useState(false)
+  const [ratingAnim, setRatingAnim] = useState<ReviewRating | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [reviewedInSession, setReviewedInSession] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -65,13 +71,28 @@ export function ReviewPage({
 
   const currentCard: ReviewCard | undefined = data?.cards[0]
 
+  const triggerReveal = useCallback(() => {
+    setRevealed(true)
+    if (effects !== 'off' && !prefersReducedMotion()) {
+      setRevealBurst(true)
+      window.setTimeout(() => setRevealBurst(false), 550)
+    }
+  }, [effects])
+
   const handleRate = useCallback(
     async (rating: ReviewRating) => {
       if (!currentCard || submitting) return
       setSubmitting(true)
       setError(null)
+      const useMotion = effects === 'full' && !prefersReducedMotion()
+      if (effects !== 'off' && !prefersReducedMotion()) {
+        setRatingAnim(rating)
+      }
       try {
-        await answerReview(currentCard.id, rating)
+        await Promise.all([
+          answerReview(currentCard.id, rating),
+          useMotion ? new Promise<void>((r) => window.setTimeout(r, 220)) : Promise.resolve(),
+        ])
         setReviewedInSession((n) => n + 1)
         setData((prev) => {
           if (!prev) return prev
@@ -84,14 +105,16 @@ export function ReviewPage({
           }
         })
         setRevealed(false)
+        setRatingAnim(null)
         onReviewed()
       } catch (err) {
+        setRatingAnim(null)
         setError(err instanceof Error ? err.message : 'Failed to submit review')
       } finally {
         setSubmitting(false)
       }
     },
-    [currentCard, onReviewed, submitting]
+    [currentCard, effects, onReviewed, submitting]
   )
 
   useEffect(() => {
@@ -106,7 +129,7 @@ export function ReviewPage({
       }
       if (!revealed && (e.code === 'Space' || e.key === 'Enter')) {
         e.preventDefault()
-        setRevealed(true)
+        triggerReveal()
         return
       }
       if (revealed) {
@@ -118,7 +141,7 @@ export function ReviewPage({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [currentCard, handleRate, revealed])
+  }, [currentCard, handleRate, revealed, triggerReveal])
 
   const triggerResolveBlind = (card: ReviewCard) => {
     onResolveBlind({
@@ -196,84 +219,138 @@ export function ReviewPage({
         </div>
       ) : (
         <div className="review-stage">
-          <article className="review-card">
-            <div className="review-card-meta">
-              <div className="detail-badges">
-                {currentCard.attempt.problem.platform && (
-                  <span className="meta-tag">{currentCard.attempt.problem.platform}</span>
-                )}
-                {currentCard.attempt.problem.difficulty && (
-                  <span
-                    className={`meta-tag diff-${currentCard.attempt.problem.difficulty.toLowerCase()}`}
-                  >
-                    {currentCard.attempt.problem.difficulty}
-                  </span>
-                )}
-                <OutcomeBadge outcome={currentCard.attempt.outcome} flavorText={flavorText} />
-              </div>
-
-              <div className="review-card-stats">
-                <span>Reps: {currentCard.repetitions}</span>
-                <span>Ease: {currentCard.ease.toFixed(2)}</span>
-              </div>
-            </div>
-
-            {currentCard.resolve_blind && (
-              <div className="blind-banner">
-                <div className="blind-banner-text">
-                  <Flame size={16} />
-                  <span>
-                    This insight keeps slipping — consider a fresh <strong>re-solve blind</strong>.
-                  </span>
+          <div
+            key={currentCard.id}
+            className={`review-flip-inner ${revealed ? 'is-flipped' : ''} ${
+              ratingAnim ? `rate-anim-${ratingAnim}` : ''
+            }`}
+          >
+            <article
+              className={`review-card review-face review-face-front ${
+                revealed ? 'is-inactive-face' : ''
+              }`}
+              aria-hidden={revealed}
+            >
+              <div className="review-card-meta">
+                <div className="detail-badges">
+                  {currentCard.attempt.problem.platform && (
+                    <span className="meta-tag">{currentCard.attempt.problem.platform}</span>
+                  )}
+                  {currentCard.attempt.problem.difficulty && (
+                    <span
+                      className={`meta-tag diff-${currentCard.attempt.problem.difficulty.toLowerCase()}`}
+                    >
+                      {currentCard.attempt.problem.difficulty}
+                    </span>
+                  )}
+                  <OutcomeBadge outcome={currentCard.attempt.outcome} flavorText={flavorText} />
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-stuck btn-sm"
-                  onClick={() => triggerResolveBlind(currentCard)}
-                >
-                  Re-solve blind
-                </button>
-              </div>
-            )}
 
-            <div className="review-front">
-              <h2 className="review-problem-title">{currentCard.attempt.problem.title}</h2>
-              {currentCard.attempt.problem.url && (
-                <a
-                  href={currentCard.attempt.problem.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="detail-url"
-                >
-                  Open problem statement <ExternalLink size={12} />
-                </a>
+                <div className="review-card-stats">
+                  <span>Reps: {currentCard.repetitions}</span>
+                  <span>Ease: {currentCard.ease.toFixed(2)}</span>
+                </div>
+              </div>
+
+              {currentCard.resolve_blind && (
+                <div className="blind-banner">
+                  <div className="blind-banner-text">
+                    <Flame size={16} />
+                    <span>
+                      This insight keeps slipping — consider a fresh <strong>re-solve blind</strong>.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-stuck btn-sm"
+                    onClick={() => triggerResolveBlind(currentCard)}
+                    tabIndex={revealed ? -1 : 0}
+                  >
+                    Re-solve blind
+                  </button>
+                </div>
               )}
 
-              <div className="review-prompt-box">
-                <span className="detail-section-label">Your first instinct</span>
-                <p className="review-instinct">
-                  {currentCard.attempt.first_instinct || (
-                    <em className="muted">
-                      No first instinct recorded — recall the key insight for this problem.
-                    </em>
-                  )}
-                </p>
-              </div>
-            </div>
+              <div className="review-front">
+                <h2 className="review-problem-title">{currentCard.attempt.problem.title}</h2>
+                {currentCard.attempt.problem.url && (
+                  <a
+                    href={currentCard.attempt.problem.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="detail-url"
+                    tabIndex={revealed ? -1 : 0}
+                  >
+                    Open problem statement <ExternalLink size={12} />
+                  </a>
+                )}
 
-            {!revealed ? (
+                <div className="review-prompt-box">
+                  <span className="detail-section-label">Your first instinct</span>
+                  <p className="review-instinct">
+                    {currentCard.attempt.first_instinct || (
+                      <em className="muted">
+                        No first instinct recorded — recall the key insight for this problem.
+                      </em>
+                    )}
+                  </p>
+                </div>
+              </div>
+
               <div className="review-reveal-wrap">
                 <button
                   type="button"
                   className="btn btn-primary review-reveal-btn"
-                  onClick={() => setRevealed(true)}
+                  onClick={triggerReveal}
+                  tabIndex={revealed ? -1 : 0}
                 >
                   <Eye size={16} />
                   Reveal the click
                 </button>
                 <span className="muted-sm">Shortcut: Space or Enter</span>
               </div>
-            ) : (
+            </article>
+
+            <article
+              className={`review-card review-face review-face-back ${
+                !revealed ? 'is-inactive-face' : ''
+              } ${revealBurst ? 'review-reveal-burst' : ''}`}
+              aria-hidden={!revealed}
+            >
+              {revealBurst && (
+                <div className="review-burst-ring" aria-hidden="true" />
+              )}
+
+              <div className="review-card-meta">
+                <div className="detail-badges">
+                  {currentCard.attempt.problem.platform && (
+                    <span className="meta-tag">{currentCard.attempt.problem.platform}</span>
+                  )}
+                  {currentCard.attempt.problem.difficulty && (
+                    <span
+                      className={`meta-tag diff-${currentCard.attempt.problem.difficulty.toLowerCase()}`}
+                    >
+                      {currentCard.attempt.problem.difficulty}
+                    </span>
+                  )}
+                  <OutcomeBadge outcome={currentCard.attempt.outcome} flavorText={flavorText} />
+                </div>
+
+                <div className="review-card-stats">
+                  <span>Reps: {currentCard.repetitions}</span>
+                  <span>Ease: {currentCard.ease.toFixed(2)}</span>
+                </div>
+              </div>
+
+              <div className="review-front">
+                <h2 className="review-problem-title">{currentCard.attempt.problem.title}</h2>
+                {currentCard.attempt.first_instinct && (
+                  <p className="muted-sm" style={{ margin: '0 0 12px' }}>
+                    <strong>First instinct:</strong> {currentCard.attempt.first_instinct}
+                  </p>
+                )}
+              </div>
+
               <div className="review-back">
                 <div className="detail-click-box">
                   <span className="detail-section-label">
@@ -327,8 +404,8 @@ export function ReviewPage({
                   <div className="rating-grid">
                     <button
                       type="button"
-                      className="rate-btn rate-again"
-                      disabled={submitting}
+                      className={`rate-btn rate-again ${ratingAnim === 'again' ? 'is-chosen' : ''}`}
+                      disabled={submitting || !revealed}
                       onClick={() => void handleRate('again')}
                     >
                       <span className="rate-title">Again</span>
@@ -338,36 +415,52 @@ export function ReviewPage({
                     </button>
                     <button
                       type="button"
-                      className="rate-btn rate-hard"
-                      disabled={submitting}
+                      className={`rate-btn rate-hard ${ratingAnim === 'hard' ? 'is-chosen' : ''}`}
+                      disabled={submitting || !revealed}
                       onClick={() => void handleRate('hard')}
                     >
-                      <span className="rate-title">Hard</span>
+                      <span className="rate-title">
+                        {ratingAnim === 'hard' && <Check size={14} className="rate-tick" />}
+                        Hard
+                      </span>
                       <span className="rate-sub">
                         {formatIntervalDays(currentCard.next_intervals.hard_days)} · [2]
                       </span>
                     </button>
                     <button
                       type="button"
-                      className="rate-btn rate-good"
-                      disabled={submitting}
+                      className={`rate-btn rate-good ${ratingAnim === 'good' ? 'is-chosen' : ''}`}
+                      disabled={submitting || !revealed}
                       onClick={() => void handleRate('good')}
                     >
-                      <span className="rate-title">Good</span>
+                      <span className="rate-title">
+                        {ratingAnim === 'good' && <Check size={14} className="rate-tick" />}
+                        Good
+                      </span>
                       <span className="rate-sub">
                         {formatIntervalDays(currentCard.next_intervals.good_days)} · [3]
                       </span>
                     </button>
                     <button
                       type="button"
-                      className="rate-btn rate-easy"
-                      disabled={submitting}
+                      className={`rate-btn rate-easy ${ratingAnim === 'easy' ? 'is-chosen' : ''}`}
+                      disabled={submitting || !revealed}
                       onClick={() => void handleRate('easy')}
                     >
-                      <span className="rate-title">Easy</span>
+                      <span className="rate-title">
+                        {ratingAnim === 'easy' && <Sparkles size={14} className="rate-sparkle" />}
+                        Easy
+                      </span>
                       <span className="rate-sub">
                         {formatIntervalDays(currentCard.next_intervals.easy_days)} · [4]
                       </span>
+                      {ratingAnim === 'easy' && (
+                        <span className="easy-sparkles" aria-hidden="true">
+                          <i />
+                          <i />
+                          <i />
+                        </span>
+                      )}
                     </button>
                   </div>
 
@@ -376,6 +469,7 @@ export function ReviewPage({
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
+                        tabIndex={!revealed ? -1 : 0}
                         onClick={() => triggerResolveBlind(currentCard)}
                       >
                         <RotateCcw size={13} />
@@ -385,8 +479,8 @@ export function ReviewPage({
                   )}
                 </div>
               </div>
-            )}
-          </article>
+            </article>
+          </div>
         </div>
       )}
     </div>

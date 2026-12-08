@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Flag, Pause, Play, RotateCcw, Trash2 } from 'lucide-react'
+import { prefersReducedMotion, type EffectsLevel } from '../theme/effects'
 import { formatDuration, type StuckEvent } from '../types'
 
 interface TimerBarProps {
   elapsedSec: number
   isRunning: boolean
   stuckEvents: StuckEvent[]
+  effects?: EffectsLevel
   onToggleRun: () => void
   onReset: () => void
   onSetElapsed: (sec: number) => void
@@ -17,6 +19,7 @@ export function TimerBar({
   elapsedSec,
   isRunning,
   stuckEvents,
+  effects = 'full',
   onToggleRun,
   onReset,
   onSetElapsed,
@@ -28,6 +31,8 @@ export function TimerBar({
   const [stuckNote, setStuckNote] = useState('')
   const [editingMinutes, setEditingMinutes] = useState(false)
   const [minInput, setMinInput] = useState('')
+  const [vignetteFlash, setVignetteFlash] = useState(false)
+  const [cardShake, setCardShake] = useState(false)
   const noteInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -40,6 +45,13 @@ export function TimerBar({
     setStuckAtSec(elapsedSec)
     setStuckNote('')
     setCapturingStuck(true)
+    window.dispatchEvent(new CustomEvent('dsa:stuck'))
+    if (effects !== 'off' && !prefersReducedMotion()) {
+      setVignetteFlash(true)
+      setCardShake(true)
+      window.setTimeout(() => setVignetteFlash(false), 180)
+      window.setTimeout(() => setCardShake(false), 260)
+    }
   }
 
   const handleSaveStuck = (e?: React.FormEvent) => {
@@ -58,36 +70,41 @@ export function TimerBar({
   }
 
   return (
-    <section className="timer-card" aria-label="Problem timer">
-      <div className="timer-row">
-        <div className="timer-left">
-          <span className="timer-label">Session timer</span>
-          {editingMinutes ? (
-            <form
-              className="timer-edit-form"
-              onSubmit={(e) => {
-                e.preventDefault()
-                commitManualMinutes()
-              }}
-            >
-              <input
-                type="number"
-                min={0}
-                step={0.5}
-                className="timer-min-input"
-                value={minInput}
-                onChange={(e) => setMinInput(e.target.value)}
-                onBlur={commitManualMinutes}
-                placeholder="mins"
-                autoFocus
-              />
-              <span className="muted-sm">min</span>
-            </form>
-          ) : (
-            <button
-              type="button"
-              className="timer-clock"
-              title="Click to set minutes manually"
+    <>
+      {vignetteFlash && <div className="stuck-vignette" aria-hidden="true" />}
+      <section
+        className={`timer-card ${cardShake ? 'timer-card-shake' : ''}`}
+        aria-label="Problem timer"
+      >
+        <div className="timer-row">
+          <div className="timer-left">
+            <span className="timer-label">Session timer</span>
+            {editingMinutes ? (
+              <form
+                className="timer-edit-form"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  commitManualMinutes()
+                }}
+              >
+                <input
+                  type="number"
+                  min={0}
+                  step={0.5}
+                  className="timer-min-input"
+                  value={minInput}
+                  onChange={(e) => setMinInput(e.target.value)}
+                  onBlur={commitManualMinutes}
+                  placeholder="mins"
+                  autoFocus
+                />
+                <span className="muted-sm">min</span>
+              </form>
+            ) : (
+              <button
+                type="button"
+                className={`timer-clock ${isRunning ? 'is-running' : ''}`}
+                title="Click to set minutes manually"
               onClick={() => {
                 setMinInput(elapsedSec > 0 ? String(Math.round((elapsedSec / 60) * 10) / 10) : '')
                 setEditingMinutes(true)
@@ -154,26 +171,27 @@ export function TimerBar({
         </form>
       )}
 
-      {stuckEvents.length > 0 && (
-        <ul className="stuck-list" aria-label="Stuck timeline">
-          {stuckEvents.map((ev, idx) => (
-            <li key={`${ev.at_sec}-${idx}`} className="stuck-item">
-              <span className="stuck-stamp">{formatDuration(ev.at_sec)}</span>
-              <span className="stuck-note">
-                {ev.note || <em className="muted">No note recorded</em>}
-              </span>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => onRemoveStuck(idx)}
-                aria-label="Remove stuck event"
-              >
-                <Trash2 size={13} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+        {stuckEvents.length > 0 && (
+          <ul className="stuck-list" aria-label="Stuck timeline">
+            {stuckEvents.map((ev, idx) => (
+              <li key={`${ev.at_sec}-${idx}`} className="stuck-item stuck-item-enter">
+                <span className="stuck-stamp">{formatDuration(ev.at_sec)}</span>
+                <span className="stuck-note">
+                  {ev.note || <em className="muted">No note recorded</em>}
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => onRemoveStuck(idx)}
+                  aria-label="Remove stuck event"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
   )
 }
