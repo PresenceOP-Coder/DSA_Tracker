@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import {
   AlertTriangle,
   BarChart3,
@@ -11,15 +11,17 @@ import {
   Target,
 } from 'lucide-react'
 import { generateReport, getAISettings, getInsights, getLatestReport } from '../api'
-import { EmptyStateMascot, ThemeSpinner } from '../components/Mascots'
+import { EmptyStateMascot } from '../components/Mascots'
 import { OutcomeBadge } from '../components/OutcomeBadge'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
+import { prefersReducedMotion, type EffectsLevel } from '../theme/effects'
 import { formatDuration, type AggregateReport, type InsightsReport } from '../types'
 
 interface InsightsPageProps {
   refreshToken: number
   theme: Theme
+  effects: EffectsLevel
   flavorText: boolean
 }
 
@@ -27,7 +29,33 @@ function pct(value: number): string {
   return `${Math.round(value * 100)}%`
 }
 
-export function InsightsPage({ refreshToken, theme, flavorText }: InsightsPageProps) {
+function useCountUp(target: number, enabled: boolean, durationMs = 700): number {
+  const [val, setVal] = useState(enabled ? 0 : target)
+
+  useEffect(() => {
+    if (!enabled || target <= 0) {
+      setVal(target)
+      return
+    }
+    let rafId = 0
+    const start = performance.now()
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / durationMs)
+      const eased = 1 - Math.pow(1 - t, 3)
+      setVal(Math.round(target * eased))
+      if (t < 1) {
+        rafId = requestAnimationFrame(step)
+      }
+    }
+    setVal(0)
+    rafId = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(rafId)
+  }, [durationMs, enabled, target])
+
+  return val
+}
+
+export function InsightsPage({ refreshToken, theme, effects, flavorText }: InsightsPageProps) {
   const copy = getThemedCopy(theme)
   const [report, setReport] = useState<InsightsReport | null>(null)
   const [aiReport, setAiReport] = useState<AggregateReport | null>(null)
@@ -76,11 +104,49 @@ export function InsightsPage({ refreshToken, theme, flavorText }: InsightsPagePr
     }
   }
 
+  const animate = effects !== 'off' && !prefersReducedMotion()
+  const kpiSummary = report?.summary
+  const animAttempts = useCountUp(kpiSummary?.total_attempts ?? 0, Boolean(kpiSummary && animate))
+  const animSoloPct = useCountUp(
+    kpiSummary ? Math.round(kpiSummary.solo_rate * 100) : 0,
+    Boolean(kpiSummary && animate)
+  )
+  const animAvgDur = useCountUp(
+    kpiSummary?.avg_duration_sec != null ? Math.round(kpiSummary.avg_duration_sec) : 0,
+    Boolean(kpiSummary?.avg_duration_sec != null && animate)
+  )
+  const animFirstStuck = useCountUp(
+    kpiSummary?.avg_first_stuck_sec != null ? Math.round(kpiSummary.avg_first_stuck_sec) : 0,
+    Boolean(kpiSummary?.avg_first_stuck_sec != null && animate)
+  )
+
   if (loading) {
     return (
-      <div className="page-container">
-        <div className="empty-state">
-          <ThemeSpinner theme={theme} label="Computing SQL insights..." />
+      <div className="page-container" aria-busy="true" aria-label="Loading SQL insights">
+        <div className="page-header">
+          <div>
+            <h1>Insights</h1>
+            <p className="muted">Computing patterns across your logged attempts...</p>
+          </div>
+        </div>
+        <section className="kpi-grid">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="kpi-card skeleton-card">
+              <div className="skeleton-line skeleton-sm" />
+              <div className="skeleton-line skeleton-lg" />
+              <div className="skeleton-line skeleton-md" />
+            </div>
+          ))}
+        </section>
+        <div className="insights-two-col">
+          {[0, 1].map((i) => (
+            <section key={i} className="insight-panel skeleton-card">
+              <div className="skeleton-line skeleton-md" />
+              <div className="skeleton-line skeleton-full" />
+              <div className="skeleton-line skeleton-full" />
+              <div className="skeleton-line skeleton-lg" />
+            </section>
+          ))}
         </div>
       </div>
     )
@@ -219,13 +285,13 @@ export function InsightsPage({ refreshToken, theme, flavorText }: InsightsPagePr
           <section className="kpi-grid" aria-label="Summary metrics">
             <div className="kpi-card">
               <span className="kpi-label">Attempts logged</span>
-              <span className="kpi-value">{summary.total_attempts}</span>
+              <span className="kpi-value">{animAttempts}</span>
               <span className="kpi-sub">across {summary.total_problems} unique problems</span>
             </div>
 
             <div className="kpi-card">
               <span className="kpi-label">Solo solve rate</span>
-              <span className="kpi-value">{pct(summary.solo_rate)}</span>
+              <span className="kpi-value">{animSoloPct}%</span>
               <div className="outcome-split-bar" title="Solo / Hint / Solution / Gave up">
                 <span
                   className="split-seg split-solo"
@@ -255,9 +321,7 @@ export function InsightsPage({ refreshToken, theme, flavorText }: InsightsPagePr
             <div className="kpi-card">
               <span className="kpi-label">Avg solve duration</span>
               <span className="kpi-value">
-                {summary.avg_duration_sec !== null
-                  ? formatDuration(Math.round(summary.avg_duration_sec))
-                  : '—'}
+                {summary.avg_duration_sec !== null ? formatDuration(animAvgDur) : '—'}
               </span>
               <span className="kpi-sub">across timed attempts</span>
             </div>
@@ -265,9 +329,7 @@ export function InsightsPage({ refreshToken, theme, flavorText }: InsightsPagePr
             <div className="kpi-card">
               <span className="kpi-label">Time to first stuck</span>
               <span className="kpi-value">
-                {summary.avg_first_stuck_sec !== null
-                  ? formatDuration(Math.round(summary.avg_first_stuck_sec))
-                  : '—'}
+                {summary.avg_first_stuck_sec !== null ? formatDuration(animFirstStuck) : '—'}
               </span>
               <span className="kpi-sub">
                 {summary.avg_duration_when_stuck_sec !== null
@@ -289,7 +351,7 @@ export function InsightsPage({ refreshToken, theme, flavorText }: InsightsPagePr
                 <p className="muted">No mistake types recorded yet.</p>
               ) : (
                 <div className="bar-list">
-                  {report.mistakes.map((m) => (
+                  {report.mistakes.map((m, idx) => (
                     <div key={m.mistake_type} className="bar-row">
                       <div className="bar-row-top">
                         <MistakeTypeChip mistakeType={m.mistake_type} size="sm" />
@@ -299,8 +361,13 @@ export function InsightsPage({ refreshToken, theme, flavorText }: InsightsPagePr
                       </div>
                       <div className="bar-track">
                         <div
-                          className="bar-fill"
-                          style={{ width: `${(m.count / maxMistakeCount) * 100}%` }}
+                          className={`bar-fill ${animate ? 'bar-fill-grow' : ''}`}
+                          style={
+                            {
+                              width: `${(m.count / maxMistakeCount) * 100}%`,
+                              '--bar-idx': idx,
+                            } as CSSProperties
+                          }
                         />
                       </div>
                     </div>
@@ -339,8 +406,14 @@ export function InsightsPage({ refreshToken, theme, flavorText }: InsightsPagePr
                 <p className="muted">{copy.sameMistakeEmpty}</p>
               ) : (
                 <div className="cluster-list">
-                  {report.same_mistake_again.map((c) => (
-                    <div key={`${c.pattern}-${c.mistake_type}`} className="cluster-card">
+                  {report.same_mistake_again.map((c, idx) => (
+                    <div
+                      key={`${c.pattern}-${c.mistake_type}`}
+                      className={`cluster-card ${
+                        theme === 'dark' && effects === 'full' ? 'cluster-card-float' : ''
+                      }`}
+                      style={{ '--cluster-idx': idx } as CSSProperties}
+                    >
                       <div className="cluster-top">
                         <div className="cluster-tags">
                           <PatternTypeChip pattern={c.pattern} size="sm" />

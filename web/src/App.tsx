@@ -75,6 +75,17 @@ export function App() {
   }, [])
 
   useEffect(() => {
+    const syncVisibility = () => {
+      document.documentElement.dataset.hidden = document.hidden ? 'true' : 'false'
+    }
+    syncVisibility()
+    document.addEventListener('visibilitychange', syncVisibility)
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility)
+    }
+  }, [])
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme
     try {
       localStorage.setItem(THEME_STORAGE_KEY, theme)
@@ -377,6 +388,7 @@ export function App() {
             key="insights"
             refreshToken={refreshToken}
             theme={theme}
+            effects={effects}
             flavorText={flavorText}
           />
         )}

@@ -41,26 +41,26 @@ export const ALL_POKEMON_TYPES: PokemonType[] = [
   'fairy',
 ]
 
-// Each pair is verified >= 4.5:1 WCAG AA contrast.
+// Colors live in theme/tokens.css; each pair is verified >= 4.5:1 WCAG AA contrast.
 const TYPE_PALETTE: Record<PokemonType, { bg: string; fg: string; label: string }> = {
-  psychic: { bg: '#F85888', fg: '#1F0C14', label: 'Psychic' },
-  fire: { bg: '#F08030', fg: '#231004', label: 'Fire' },
-  ghost: { bg: '#705898', fg: '#FFFFFF', label: 'Ghost' },
-  bug: { bg: '#A8B820', fg: '#1B2004', label: 'Bug' },
-  electric: { bg: '#F8D030', fg: '#241D03', label: 'Electric' },
-  ice: { bg: '#98D8D8', fg: '#0E2626', label: 'Ice' },
-  rock: { bg: '#B8A038', fg: '#211C06', label: 'Rock' },
-  normal: { bg: '#A8A878', fg: '#1D1D12', label: 'Normal' },
-  water: { bg: '#6890F0', fg: '#0A1633', label: 'Water' },
-  grass: { bg: '#78C850', fg: '#102408', label: 'Grass' },
-  fighting: { bg: '#C03028', fg: '#FFFFFF', label: 'Fighting' },
-  poison: { bg: '#A040A0', fg: '#FFFFFF', label: 'Poison' },
-  ground: { bg: '#E0C068', fg: '#251E09', label: 'Ground' },
-  flying: { bg: '#A890F0', fg: '#150F2E', label: 'Flying' },
-  dragon: { bg: '#7038F8', fg: '#FFFFFF', label: 'Dragon' },
-  dark: { bg: '#5A463A', fg: '#FFFFFF', label: 'Dark' },
-  steel: { bg: '#B8B8D0', fg: '#191924', label: 'Steel' },
-  fairy: { bg: '#EE99AC', fg: '#260E15', label: 'Fairy' },
+  psychic: { bg: 'var(--type-psychic-bg)', fg: 'var(--type-psychic-fg)', label: 'Psychic' },
+  fire: { bg: 'var(--type-fire-bg)', fg: 'var(--type-fire-fg)', label: 'Fire' },
+  ghost: { bg: 'var(--type-ghost-bg)', fg: 'var(--type-ghost-fg)', label: 'Ghost' },
+  bug: { bg: 'var(--type-bug-bg)', fg: 'var(--type-bug-fg)', label: 'Bug' },
+  electric: { bg: 'var(--type-electric-bg)', fg: 'var(--type-electric-fg)', label: 'Electric' },
+  ice: { bg: 'var(--type-ice-bg)', fg: 'var(--type-ice-fg)', label: 'Ice' },
+  rock: { bg: 'var(--type-rock-bg)', fg: 'var(--type-rock-fg)', label: 'Rock' },
+  normal: { bg: 'var(--type-normal-bg)', fg: 'var(--type-normal-fg)', label: 'Normal' },
+  water: { bg: 'var(--type-water-bg)', fg: 'var(--type-water-fg)', label: 'Water' },
+  grass: { bg: 'var(--type-grass-bg)', fg: 'var(--type-grass-fg)', label: 'Grass' },
+  fighting: { bg: 'var(--type-fighting-bg)', fg: 'var(--type-fighting-fg)', label: 'Fighting' },
+  poison: { bg: 'var(--type-poison-bg)', fg: 'var(--type-poison-fg)', label: 'Poison' },
+  ground: { bg: 'var(--type-ground-bg)', fg: 'var(--type-ground-fg)', label: 'Ground' },
+  flying: { bg: 'var(--type-flying-bg)', fg: 'var(--type-flying-fg)', label: 'Flying' },
+  dragon: { bg: 'var(--type-dragon-bg)', fg: 'var(--type-dragon-fg)', label: 'Dragon' },
+  dark: { bg: 'var(--type-dark-bg)', fg: 'var(--type-dark-fg)', label: 'Dark' },
+  steel: { bg: 'var(--type-steel-bg)', fg: 'var(--type-steel-fg)', label: 'Steel' },
+  fairy: { bg: 'var(--type-fairy-bg)', fg: 'var(--type-fairy-fg)', label: 'Fairy' },
 }
 
 export function mistakeToType(mistakeType: string): PokemonType {

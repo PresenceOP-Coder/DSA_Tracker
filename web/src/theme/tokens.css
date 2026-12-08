@@ -101,6 +101,44 @@
   --font-serif: 'Instrument Serif', Georgia, serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-pixel: 'Silkscreen', var(--font-mono);
+
+  /* 18 Pokemon Type Chips (each verified >= 4.5:1 WCAG AA contrast) */
+  --type-psychic-bg: #f85888;
+  --type-psychic-fg: #1f0c14;
+  --type-fire-bg: #f08030;
+  --type-fire-fg: #231004;
+  --type-ghost-bg: #705898;
+  --type-ghost-fg: #ffffff;
+  --type-bug-bg: #a8b820;
+  --type-bug-fg: #1b2004;
+  --type-electric-bg: #f8d030;
+  --type-electric-fg: #241d03;
+  --type-ice-bg: #98d8d8;
+  --type-ice-fg: #0e2626;
+  --type-rock-bg: #b8a038;
+  --type-rock-fg: #211c06;
+  --type-normal-bg: #a8a878;
+  --type-normal-fg: #1d1d12;
+  --type-water-bg: #6890f0;
+  --type-water-fg: #0a1633;
+  --type-grass-bg: #78c850;
+  --type-grass-fg: #102408;
+  --type-fighting-bg: #c03028;
+  --type-fighting-fg: #ffffff;
+  --type-poison-bg: #a040a0;
+  --type-poison-fg: #ffffff;
+  --type-ground-bg: #e0c068;
+  --type-ground-fg: #251e09;
+  --type-flying-bg: #a890f0;
+  --type-flying-fg: #150f2e;
+  --type-dragon-bg: #7038f8;
+  --type-dragon-fg: #ffffff;
+  --type-dark-bg: #5a463a;
+  --type-dark-fg: #ffffff;
+  --type-steel-bg: #b8b8d0;
+  --type-steel-fg: #191924;
+  --type-fairy-bg: #ee99ac;
+  --type-fairy-fg: #260e15;
 }
 
 :root[data-theme='dark'] {
