@@ -98,11 +98,11 @@ export function BattleDialogue({
     >
       <div className="battle-dialogue-avatar">
         <img
-          src={effects === 'off' ? rotom.artworkUrl : rotom.animatedUrl}
+          src={rotom.artworkUrl}
           width={42}
           height={42}
           alt="Rotom coach"
-          className={effects === 'off' ? '' : 'pixel-sprite'}
+          className="battle-dialogue-img"
         />
       </div>
 

@@ -501,14 +501,14 @@ export function InsightsPage({
                   <h2>Pattern party (strongest 6)</h2>
                 </div>
                 <div className="party-grid">
-                  {partySix.map((pat) => {
+                  {partySix.map((pat, patIdx) => {
                     const dex = getPatternAnimatedDex(pat.pattern)
-                    const spriteUrl =
-                      effects === 'off'
-                        ? dex <= 150
-                          ? getPokedexArtwork(dex)
-                          : getCoreArtwork(dex)
-                        : getAnimatedSprite(dex)
+                    const useAnimated = effects !== 'off' && patIdx < 5
+                    const spriteUrl = !useAnimated
+                      ? dex <= 150
+                        ? getPokedexArtwork(dex)
+                        : getCoreArtwork(dex)
+                      : getAnimatedSprite(dex)
                     const soloPct = Math.round(pat.solo_rate * 100)
                     return (
                       <div key={pat.pattern} className="party-slot">
@@ -518,7 +518,7 @@ export function InsightsPage({
                           height={44}
                           loading="lazy"
                           alt={`${pat.pattern} companion sprite`}
-                          className={`${effects === 'off' ? '' : 'pixel-sprite'} party-sprite`}
+                          className={`${useAnimated ? 'pixel-sprite' : ''} party-sprite`}
                         />
                         <div className="party-slot-info">
                           <span className="party-slot-name" title={pat.pattern}>

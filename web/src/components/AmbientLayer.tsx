@@ -95,11 +95,11 @@ export function AmbientLayer({ theme, effects, stage = 3 }: AmbientLayerProps) {
           }`}
         >
           <img
-            src={darkSprite.animatedUrl}
-            width={56}
-            height={56}
+            src={darkSprite.artworkUrl}
+            width={54}
+            height={54}
             alt=""
-            className="pixel-sprite"
+            className="gengar-peeker-img"
           />
         </div>
       </div>

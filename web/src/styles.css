@@ -4157,6 +4157,22 @@ body {
   transform: none !important;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-effects='full']):not([data-effects='subtle']) * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  :root:not([data-effects='full']) .tilt-card:hover {
+    transform: none !important;
+  }
+}
+
+.gengar-peeker-img,
+.battle-dialogue-img {
+  object-fit: contain;
+}
+
 @media (max-width: 860px) {
   .xpbar-inner {
     grid-template-columns: 1fr;
