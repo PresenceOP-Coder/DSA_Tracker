@@ -8,7 +8,7 @@ import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
 import type { EffectsLevel } from '../theme/effects'
 import { launchSaveFlight } from '../theme/flight'
-import { computeAttemptXpDelta, isFailedOutcome } from '../theme/gameConfig'
+import { computeAttemptXpDelta, isFailedOutcome, type EvolutionStage } from '../theme/gameConfig'
 import { emitXpGain } from '../theme/trainerState'
 import {
   DIFFICULTIES,
@@ -87,6 +87,7 @@ interface LogAttemptPageProps {
   refreshToken?: number
   theme: Theme
   effects: EffectsLevel
+  stage?: EvolutionStage
   flavorText: boolean
   onPrefillConsumed: () => void
   onCreated: (attempt: Attempt) => void
@@ -98,6 +99,7 @@ export function LogAttemptPage({
   refreshToken,
   theme,
   effects,
+  stage = 3,
   flavorText,
   onPrefillConsumed,
   onCreated,
@@ -328,7 +330,7 @@ export function LogAttemptPage({
         .then(setKnownPatterns)
         .catch(() => {})
       const targetEl = document.querySelector<HTMLElement>('[data-review-nav="true"]')
-      launchSaveFlight(saveBtnRef.current, targetEl, theme, effects)
+      launchSaveFlight(saveBtnRef.current, targetEl, theme, effects, created.outcome)
       onCreated(created)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save attempt')
@@ -368,6 +370,8 @@ export function LogAttemptPage({
         elapsedSec={elapsedSec}
         isRunning={draft.runningSinceMs !== null}
         stuckEvents={draft.stuckEvents}
+        theme={theme}
+        stage={stage}
         effects={effects}
         onToggleRun={toggleTimer}
         onReset={resetTimer}

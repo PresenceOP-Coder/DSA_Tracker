@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Theme } from '../theme/copy'
 import { prefersReducedMotion, type EffectsLevel } from '../theme/effects'
 import { getEvolutionDescriptor, type ComputedTrainerProgress } from '../theme/gameConfig'
+import { playBlip } from '../theme/sound'
 
 interface XPBarProps {
   progress: ComputedTrainerProgress
@@ -27,6 +28,7 @@ export function XPBar({ progress, theme, effects }: XPBarProps) {
   useEffect(() => {
     if (prevLevelRef.current !== null && progress.level > prevLevelRef.current) {
       setLevelUpFlash(progress.level)
+      playBlip('levelup')
       const t = window.setTimeout(() => setLevelUpFlash(null), 2400)
       prevLevelRef.current = progress.level
       return () => window.clearTimeout(t)
@@ -38,6 +40,7 @@ export function XPBar({ progress, theme, effects }: XPBarProps) {
     const onGain = (ev: Event) => {
       const detail = (ev as CustomEvent<{ delta: number; reason: string }>).detail
       if (!detail || detail.delta <= 0) return
+      playBlip('xp')
       const id = ++seqRef.current
       setFloats((prev) => [...prev.slice(-2), { id, delta: detail.delta, reason: detail.reason }])
       window.setTimeout(() => {

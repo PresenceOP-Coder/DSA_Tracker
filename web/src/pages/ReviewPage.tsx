@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import {
   Check,
   ExternalLink,
@@ -17,6 +17,9 @@ import { WeeklyCatchRing } from '../components/WeeklyCatchRing'
 import { getThemedCopy, type Theme } from '../theme/copy'
 import { prefersReducedMotion, type EffectsLevel } from '../theme/effects'
 import type { EvolutionStage } from '../theme/gameConfig'
+import { getItemSprite, getMascotStageAssets } from '../theme/pokemonAssets'
+import { playBlip } from '../theme/sound'
+import { getTiltHandlers } from '../theme/tilt'
 import { recordReviewAction } from '../theme/trainerState'
 import {
   formatDuration,
@@ -58,6 +61,8 @@ export function ReviewPage({
   const [loading, setLoading] = useState(true)
   const [revealed, setRevealed] = useState(false)
   const [revealBurst, setRevealBurst] = useState(false)
+  const [wildFlash, setWildFlash] = useState(false)
+  const [confettiBalls, setConfettiBalls] = useState<number[]>([])
   const [ratingAnim, setRatingAnim] = useState<ReviewRating | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [reviewedInSession, setReviewedInSession] = useState(0)
@@ -82,6 +87,15 @@ export function ReviewPage({
   }, [loadQueue, practiceAhead, refreshToken])
 
   const currentCard: ReviewCard | undefined = data?.cards[0]
+  const mascot = getMascotStageAssets(theme, stage)
+  const tilt = getTiltHandlers(effects)
+
+  useEffect(() => {
+    if (!currentCard?.resolve_blind || effects !== 'full' || prefersReducedMotion()) return
+    setWildFlash(true)
+    const t = window.setTimeout(() => setWildFlash(false), 210)
+    return () => window.clearTimeout(t)
+  }, [currentCard?.id, currentCard?.resolve_blind, effects])
 
   const triggerReveal = useCallback(() => {
     setRevealed(true)
@@ -105,7 +119,17 @@ export function ReviewPage({
           answerReview(currentCard.id, rating),
           useMotion ? new Promise<void>((r) => window.setTimeout(r, 220)) : Promise.resolve(),
         ])
-        recordReviewAction(rating)
+        const { streakCount } = recordReviewAction(rating)
+        if (
+          streakCount > 0 &&
+          streakCount % 5 === 0 &&
+          effects === 'full' &&
+          !prefersReducedMotion()
+        ) {
+          playBlip('catch')
+          setConfettiBalls(Array.from({ length: 16 }, (_, i) => i))
+          window.setTimeout(() => setConfettiBalls([]), 920)
+        }
         setReviewedInSession((n) => n + 1)
         setData((prev) => {
           if (!prev) return prev
@@ -167,7 +191,29 @@ export function ReviewPage({
 
   return (
     <div className="page-container">
-      <div className="page-header">
+      {wildFlash && <div className="wild-encounter-flash" aria-hidden="true" />}
+      {confettiBalls.length > 0 && (
+        <div className="confetti-layer" aria-hidden="true">
+          {confettiBalls.map((idx) => (
+            <img
+              key={idx}
+              src={getItemSprite('poke-ball')}
+              width={18}
+              height={18}
+              alt=""
+              className="pixel-sprite confetti-ball"
+              style={
+                {
+                  left: `${12 + ((idx * 5.2) % 76)}%`,
+                  '--cx': `${((idx % 2 === 0 ? 1 : -1) * (20 + (idx % 5) * 14))}px`,
+                  '--cdelay': `${(idx % 4) * 45}ms`,
+                } as CSSProperties
+              }
+            />
+          ))}
+        </div>
+      )}
+      <div className="page-header stagger-enter">
         <div>
           <h1 className="page-title">{flavorText ? 'Training' : 'Review queue'}</h1>
           <p className="page-subtitle">{copy.reviewSubtitle}</p>
@@ -241,9 +287,10 @@ export function ReviewPage({
           >
             <article
               className={`review-card review-face review-face-front ${
-                revealed ? 'is-inactive-face' : ''
-              }`}
+                effects === 'full' ? 'tilt-card' : ''
+              } ${revealed ? 'is-inactive-face' : ''}`}
               aria-hidden={revealed}
+              {...(!revealed ? tilt : {})}
             >
               <div className="review-card-meta">
                 <div className="detail-badges">
@@ -492,8 +539,31 @@ export function ReviewPage({
                     </button>
                   </div>
 
-                  {!currentCard.resolve_blind && (
-                    <div className="review-secondary-actions">
+                  <div className="review-secondary-actions">
+                    <div
+                      className={`review-mascot-react ${
+                        ratingAnim === 'again'
+                          ? 'react-again'
+                          : ratingAnim === 'easy'
+                            ? 'react-easy'
+                            : ''
+                      }`}
+                    >
+                      <img
+                        src={effects === 'off' ? mascot.artworkUrl : mascot.animatedUrl}
+                        width={32}
+                        height={32}
+                        alt=""
+                        aria-hidden="true"
+                        className={effects === 'off' ? '' : 'pixel-sprite'}
+                      />
+                      {ratingAnim === 'again' && (
+                        <span className="react-sweat" aria-hidden="true">
+                          !
+                        </span>
+                      )}
+                    </div>
+                    {!currentCard.resolve_blind && (
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
@@ -503,8 +573,8 @@ export function ReviewPage({
                         <RotateCcw size={13} />
                         Re-solve this problem blind
                       </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               </div>
             </article>

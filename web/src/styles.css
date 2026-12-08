@@ -3779,6 +3779,384 @@ body {
   animation: none !important;
 }
 
+/* ==========================================================================
+   Follow-up Commit 3: Catch Sequence, Evolution, Shiny Sweep, Tilt, Timer
+   ========================================================================== */
+
+/* Page-load choreography */
+.stagger-enter {
+  animation: choreo-enter var(--dur-ui) var(--ease-out) both;
+  animation-delay: calc(var(--stagger, 0) * 50ms);
+}
+
+@keyframes choreo-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Cursor tilt + moving pointer glare (pointer: fine & Full only) */
+@media (hover: hover) and (pointer: fine) {
+  .tilt-card {
+    position: relative;
+    transition: transform var(--dur-micro) var(--ease-out),
+      box-shadow var(--dur-ui) var(--ease-out),
+      border-color var(--dur-ui) var(--ease-out);
+  }
+
+  .tilt-card:hover {
+    transform: perspective(900px) rotateX(var(--tilt-rx, 0deg)) rotateY(var(--tilt-ry, 0deg))
+      translateY(-2px);
+  }
+
+  .tilt-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: var(--glare-opacity, 0);
+    background: radial-gradient(
+      circle at var(--glare-x, 50%) var(--glare-y, 50%),
+      var(--aura-soft) 0%,
+      transparent 58%
+    );
+    transition: opacity var(--dur-micro) var(--ease-out);
+  }
+}
+
+/* Save Catch / Seen / Fled sequence */
+.catch-stage {
+  position: fixed;
+  pointer-events: none;
+  z-index: 65;
+}
+
+.catch-ball-img {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.catch-callout {
+  position: absolute;
+  left: 0;
+  top: -12px;
+  font-family: var(--font-pixel);
+  font-size: 10.5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: var(--card-shadow);
+}
+
+.catch-success {
+  background: var(--success);
+  color: var(--primary-text);
+}
+
+.catch-seen {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.catch-fled {
+  background: var(--danger);
+  color: var(--primary-text);
+}
+
+/* Trainer Card idle bob, occasional reaction, & Evolution sequence */
+.trainer-art-stage {
+  position: relative;
+  overflow: hidden;
+}
+
+.trainer-artwork-bob {
+  animation: art-bob 3s ease-in-out infinite;
+}
+
+@keyframes art-bob {
+  0%,
+  100% {
+    transform: translateY(-4px);
+  }
+  50% {
+    transform: translateY(4px);
+  }
+}
+
+.trainer-stage-foot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trainer-art-stage.is-reacting-dark .trainer-artwork {
+  animation: gengar-squash 900ms var(--ease-out);
+}
+
+@keyframes gengar-squash {
+  0% {
+    transform: scale(1, 1);
+  }
+  30% {
+    transform: scale(1.12, 0.88);
+  }
+  65% {
+    transform: scale(0.95, 1.07);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+.trainer-art-stage.is-reacting-light .trainer-artwork {
+  animation: alakazam-levitate 920ms var(--ease-out);
+}
+
+@keyframes alakazam-levitate {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-9px) scale(1.05);
+  }
+}
+
+.trainer-art-stage.evo-silhouette .trainer-artwork {
+  filter: brightness(0) invert(1);
+  transition: transform 80ms ease;
+}
+
+.trainer-art-stage .trainer-artwork.evo-pulse-lo {
+  transform: scale(1);
+}
+
+.trainer-art-stage .trainer-artwork.evo-pulse-hi {
+  transform: scale(1.15);
+}
+
+.evo-flash-overlay {
+  position: absolute;
+  inset: 0;
+  background: var(--raised);
+  pointer-events: none;
+  animation: evo-flash 260ms var(--ease-out) forwards;
+}
+
+@keyframes evo-flash {
+  0% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.evo-levelup-box {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 2px solid var(--primary);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  text-align: center;
+  box-shadow: var(--card-hover-shadow);
+}
+
+/* Shiny Pokedex Sparkle Sweep */
+.pokedex-card.is-shiny .pokedex-art-wrap {
+  position: relative;
+  overflow: hidden;
+}
+
+.pokedex-card.is-shiny .pokedex-art-wrap::after {
+  content: '';
+  position: absolute;
+  inset: -10% -40%;
+  background: linear-gradient(
+    110deg,
+    transparent 35%,
+    var(--aura-mid) 50%,
+    transparent 65%
+  );
+  transform: translateX(-120%);
+  animation: shiny-sweep 3.2s var(--ease-out) infinite;
+  pointer-events: none;
+}
+
+@keyframes shiny-sweep {
+  0%,
+  55% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(140%);
+  }
+}
+
+/* Wild-encounter flash & Review extras */
+.wild-encounter-flash {
+  position: fixed;
+  inset: 0;
+  background: var(--raised);
+  pointer-events: none;
+  z-index: 58;
+  animation: wild-flash 200ms var(--ease-out) forwards;
+}
+
+@keyframes wild-flash {
+  0% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.review-secondary-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.review-mascot-react {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.review-mascot-react.react-again {
+  animation: card-shake 240ms var(--ease-out);
+}
+
+.review-mascot-react.react-easy {
+  animation: happy-hop 320ms var(--ease-out);
+}
+
+@keyframes happy-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  45% {
+    transform: translateY(-9px) scale(1.08);
+  }
+}
+
+.react-sweat {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--danger);
+  color: var(--primary-text);
+}
+
+/* Pokeball Confetti */
+.confetti-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 62;
+  overflow: hidden;
+}
+
+.confetti-ball {
+  position: fixed;
+  top: 22%;
+  animation: confetti-fall 880ms var(--ease-out) var(--cdelay, 0ms) forwards;
+}
+
+@keyframes confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--cx, 20px), 190px) rotate(360deg);
+  }
+}
+
+/* Timer Sprite */
+.timer-sprite-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+}
+
+.timer-sprite-wrap.is-walking {
+  animation: timer-walk 0.9s ease-in-out infinite;
+}
+
+@keyframes timer-walk {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+.timer-sprite-wrap.is-startled {
+  animation: startled-jump 520ms var(--ease-out);
+}
+
+@keyframes startled-jump {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    transform: translateY(-13px) scale(1.12);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.timer-startle-bang {
+  position: absolute;
+  top: -6px;
+  right: -3px;
+  font-family: var(--font-pixel);
+  font-size: 9.5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--danger);
+  color: var(--primary-text);
+}
+
+:root[data-effects='off'] .stagger-enter,
+:root[data-effects='off'] .trainer-artwork-bob,
+:root[data-effects='off'] .pokedex-card.is-shiny .pokedex-art-wrap::after,
+:root[data-effects='off'] .timer-sprite-wrap.is-walking {
+  animation: none !important;
+}
+
+:root[data-effects='off'] .tilt-card:hover {
+  transform: none !important;
+}
+
 @media (max-width: 860px) {
   .xpbar-inner {
     grid-template-columns: 1fr;

@@ -38,7 +38,11 @@ import {
   type EffectsLevel,
 } from './theme/effects'
 import { computeTrainerProgress } from './theme/gameConfig'
-import { loadXpTracking } from './theme/trainerState'
+import {
+  getInitialSoundEnabled,
+  loadXpTracking,
+  setSoundEnabledStorage,
+} from './theme/trainerState'
 import type { AppConfig, Attempt, ProblemPrefill, ReviewCard } from './types'
 
 type Tab = 'log' | 'review' | 'insights' | 'history'
@@ -47,6 +51,7 @@ export function App() {
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
   const [effects, setEffects] = useState<EffectsLevel>(getInitialEffects)
   const [flavorText, setFlavorText] = useState<boolean>(getInitialFlavor)
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(getInitialSoundEnabled)
   const [effectsMenuOpen, setEffectsMenuOpen] = useState(false)
 
   const [config, setConfig] = useState<AppConfig | null>(null)
@@ -346,6 +351,18 @@ export function App() {
                     />
                     <span>Pokédex flavor labels</span>
                   </label>
+
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={soundEnabled}
+                      onChange={(e) => {
+                        setSoundEnabled(e.target.checked)
+                        setSoundEnabledStorage(e.target.checked)
+                      }}
+                    />
+                    <span>8-bit sound blips</span>
+                  </label>
                 </div>
               )}
             </div>
@@ -390,6 +407,7 @@ export function App() {
             refreshToken={refreshToken}
             theme={theme}
             effects={effects}
+            stage={trainerProgress.stage}
             flavorText={flavorText}
             onPrefillConsumed={clearPrefill}
             onCreated={bumpRefresh}

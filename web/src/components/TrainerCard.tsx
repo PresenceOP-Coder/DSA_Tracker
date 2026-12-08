@@ -1,8 +1,16 @@
+import { useEffect, useState } from 'react'
 import { Check, Lock } from 'lucide-react'
 import type { Theme } from '../theme/copy'
-import type { EffectsLevel } from '../theme/effects'
-import { GAME_CONFIG, type ComputedTrainerProgress } from '../theme/gameConfig'
+import { prefersReducedMotion, type EffectsLevel } from '../theme/effects'
+import {
+  GAME_CONFIG,
+  type ComputedTrainerProgress,
+  type EvolutionStage,
+} from '../theme/gameConfig'
 import { getItemSprite, getMascotStageAssets } from '../theme/pokemonAssets'
+import { playBlip } from '../theme/sound'
+import { getTiltHandlers } from '../theme/tilt'
+import { getSeenEvolutionStage, markEvolutionStageSeen } from '../theme/trainerState'
 import { WeeklyCatchRing } from './WeeklyCatchRing'
 
 interface TrainerCardProps {
@@ -11,24 +19,161 @@ interface TrainerCardProps {
   effects: EffectsLevel
 }
 
-export function TrainerCard({ progress, theme }: TrainerCardProps) {
+export function TrainerCard({ progress, theme, effects }: TrainerCardProps) {
   const mascot = getMascotStageAssets(theme, progress.stage)
   const earnedCount = progress.badges.filter((b) => b.earned).length
+  const animate = effects !== 'off' && !prefersReducedMotion()
+  const tilt = getTiltHandlers(effects)
+
+  const [reacting, setReacting] = useState(false)
+  const [evoPhase, setEvoPhase] = useState<'idle' | 'silhouette' | 'flash' | 'revealed'>('idle')
+  const [evoPrevStage, setEvoPrevStage] = useState<EvolutionStage | null>(null)
+  const [evoShowNewShape, setEvoShowNewShape] = useState(true)
+  const [evoPulseHigh, setEvoPulseHigh] = useState(false)
+
+  // Occasional 15-28s companion reaction (Gengar squash-stretch / Alakazam aura levitate)
+  useEffect(() => {
+    if (effects !== 'full' || prefersReducedMotion()) return
+    let waitId = 0
+    let endId = 0
+    const schedule = () => {
+      const delay = 15000 + Math.random() * 13000
+      waitId = window.setTimeout(() => {
+        if (!document.hidden) {
+          setReacting(true)
+          endId = window.setTimeout(() => {
+            setReacting(false)
+            schedule()
+          }, 950)
+        } else {
+          schedule()
+        }
+      }, delay)
+    }
+    schedule()
+    return () => {
+      window.clearTimeout(waitId)
+      window.clearTimeout(endId)
+    }
+  }, [effects, theme])
+
+  // Evolution sequence once per stage upgrade (skippable with Escape)
+  useEffect(() => {
+    const seen = getSeenEvolutionStage(theme)
+    if (seen === null) {
+      markEvolutionStageSeen(theme, progress.stage)
+      return
+    }
+    if (progress.stage <= seen) return
+    if (!animate) {
+      markEvolutionStageSeen(theme, progress.stage)
+      return
+    }
+
+    setEvoPrevStage(seen)
+    setEvoPhase('silhouette')
+    setEvoShowNewShape(false)
+    setEvoPulseHigh(false)
+
+    const timers: number[] = []
+    let elapsed = 0
+    const cadences = [300, 220, 160, 120, 95, 80, 75, 70]
+    cadences.forEach((step, idx) => {
+      elapsed += step
+      timers.push(
+        window.setTimeout(() => {
+          setEvoShowNewShape(idx % 2 === 1)
+          setEvoPulseHigh(idx % 2 === 0)
+        }, elapsed)
+      )
+    })
+
+    timers.push(
+      window.setTimeout(() => {
+        setEvoPhase('flash')
+        setEvoShowNewShape(true)
+        playBlip('evolve')
+      }, elapsed + 90)
+    )
+
+    timers.push(
+      window.setTimeout(() => {
+        setEvoPhase('revealed')
+        markEvolutionStageSeen(theme, progress.stage)
+      }, elapsed + 320)
+    )
+
+    timers.push(
+      window.setTimeout(() => {
+        setEvoPhase('idle')
+        setEvoPrevStage(null)
+      }, elapsed + 3000)
+    )
+
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        timers.forEach((id) => window.clearTimeout(id))
+        markEvolutionStageSeen(theme, progress.stage)
+        setEvoPhase('idle')
+        setEvoPrevStage(null)
+      }
+    }
+    window.addEventListener('keydown', onEsc)
+
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id))
+      window.removeEventListener('keydown', onEsc)
+    }
+  }, [animate, progress.stage, theme])
+
+  const prevMascot = evoPrevStage ? getMascotStageAssets(theme, evoPrevStage) : null
+  const displayArt =
+    evoPhase === 'silhouette' && !evoShowNewShape && prevMascot
+      ? prevMascot.artworkUrl
+      : mascot.artworkUrl
 
   return (
-    <section className="trainer-card" aria-label="Trainer card and mastery badges">
+    <section
+      className={`trainer-card stagger-enter ${effects === 'full' ? 'tilt-card' : ''}`}
+      aria-label="Trainer card and mastery badges"
+      {...tilt}
+    >
       <div className="trainer-card-main">
-        <div className="trainer-art-stage">
+        <div
+          className={`trainer-art-stage ${
+            evoPhase !== 'idle' ? `evo-${evoPhase}` : ''
+          } ${reacting ? (theme === 'dark' ? 'is-reacting-dark' : 'is-reacting-light') : ''}`}
+        >
           <img
-            src={mascot.artworkUrl}
+            src={displayArt}
             width={116}
             height={116}
             alt={`${mascot.name} official artwork`}
-            className="trainer-artwork"
+            className={`trainer-artwork ${animate && evoPhase === 'idle' ? 'trainer-artwork-bob' : ''} ${
+              evoPhase === 'silhouette' ? (evoPulseHigh ? 'evo-pulse-hi' : 'evo-pulse-lo') : ''
+            }`}
           />
-          <span className="trainer-stage-chip">
-            Stage {progress.stage}/3 · #{String(mascot.dex).padStart(3, '0')}
-          </span>
+          {evoPhase === 'flash' && <div className="evo-flash-overlay" aria-hidden="true" />}
+          {evoPhase === 'revealed' && (
+            <div className="evo-levelup-box" role="status" aria-live="polite">
+              Level up! Evolved into {mascot.name}!
+            </div>
+          )}
+          <div className="trainer-stage-foot">
+            {effects !== 'off' && (
+              <img
+                src={mascot.animatedUrl}
+                width={32}
+                height={32}
+                alt=""
+                aria-hidden="true"
+                className="pixel-sprite"
+              />
+            )}
+            <span className="trainer-stage-chip">
+              Stage {progress.stage}/3 · #{String(mascot.dex).padStart(3, '0')}
+            </span>
+          </div>
         </div>
 
         <div className="trainer-info">

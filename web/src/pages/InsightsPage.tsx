@@ -26,6 +26,7 @@ import {
   getPatternAnimatedDex,
   getPokedexArtwork,
 } from '../theme/pokemonAssets'
+import { getTiltHandlers } from '../theme/tilt'
 import { formatDuration, type AggregateReport, type InsightsReport } from '../types'
 
 interface InsightsPageProps {
@@ -179,6 +180,7 @@ export function InsightsPage({
 
   const { summary } = report
   const maxMistakeCount = report.mistakes[0]?.count ?? 1
+  const tilt = getTiltHandlers(effects)
 
   const monthsMap = new Map<string, { mistake_type: string; count: number }[]>()
   for (const row of report.mistakes_by_month) {
@@ -325,7 +327,11 @@ export function InsightsPage({
 
           {/* KPI Summary Grid */}
           <section className="kpi-grid" aria-label="Summary metrics">
-            <div className="kpi-card">
+            <div
+              className={`kpi-card stagger-enter ${effects === 'full' ? 'tilt-card' : ''}`}
+              style={{ '--stagger': 1 } as CSSProperties}
+              {...tilt}
+            >
               <span className="kpi-label">Attempts logged</span>
               <span className="kpi-value">{animAttempts}</span>
               <span className="kpi-sub">across {summary.total_problems} unique problems</span>

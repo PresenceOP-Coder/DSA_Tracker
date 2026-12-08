@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { Flag, Pause, Play, RotateCcw, Trash2 } from 'lucide-react'
+import type { Theme } from '../theme/copy'
 import { prefersReducedMotion, type EffectsLevel } from '../theme/effects'
+import type { EvolutionStage } from '../theme/gameConfig'
+import { getMascotStageAssets } from '../theme/pokemonAssets'
 import { formatDuration, type StuckEvent } from '../types'
 
 interface TimerBarProps {
   elapsedSec: number
   isRunning: boolean
   stuckEvents: StuckEvent[]
+  theme?: Theme
+  stage?: EvolutionStage
   effects?: EffectsLevel
   onToggleRun: () => void
   onReset: () => void
@@ -19,6 +24,8 @@ export function TimerBar({
   elapsedSec,
   isRunning,
   stuckEvents,
+  theme = 'light',
+  stage = 3,
   effects = 'full',
   onToggleRun,
   onReset,
@@ -33,7 +40,9 @@ export function TimerBar({
   const [minInput, setMinInput] = useState('')
   const [vignetteFlash, setVignetteFlash] = useState(false)
   const [cardShake, setCardShake] = useState(false)
+  const [startled, setStartled] = useState(false)
   const noteInputRef = useRef<HTMLInputElement>(null)
+  const mascot = getMascotStageAssets(theme, stage)
 
   useEffect(() => {
     if (capturingStuck) {
@@ -49,8 +58,10 @@ export function TimerBar({
     if (effects !== 'off' && !prefersReducedMotion()) {
       setVignetteFlash(true)
       setCardShake(true)
+      setStartled(true)
       window.setTimeout(() => setVignetteFlash(false), 180)
       window.setTimeout(() => setCardShake(false), 260)
+      window.setTimeout(() => setStartled(false), 580)
     }
   }
 
@@ -78,6 +89,21 @@ export function TimerBar({
       >
         <div className="timer-row">
           <div className="timer-left">
+            <div className={`timer-sprite-wrap ${startled ? 'is-startled' : isRunning && effects !== 'off' ? 'is-walking' : ''}`}>
+              <img
+                src={isRunning && effects !== 'off' ? mascot.animatedUrl : mascot.artworkUrl}
+                width={34}
+                height={34}
+                alt=""
+                aria-hidden="true"
+                className={isRunning && effects !== 'off' ? 'pixel-sprite' : ''}
+              />
+              {startled && (
+                <span className="timer-startle-bang" aria-hidden="true">
+                  !
+                </span>
+              )}
+            </div>
             <span className="timer-label">Session timer</span>
             {editingMinutes ? (
               <form

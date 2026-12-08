@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import {
   Clock,
   Edit3,
@@ -33,6 +33,7 @@ import {
   type EvolutionStage,
 } from '../theme/gameConfig'
 import { getPokedexArtwork, getProblemDex } from '../theme/pokemonAssets'
+import { getTiltHandlers } from '../theme/tilt'
 import {
   DIFFICULTIES,
   MISTAKE_TAXONOMY,
@@ -369,7 +370,7 @@ export function HistoryPage({
                     }
                   }
                 }
-                return Array.from(byProblem.values()).map((entry) => {
+                return Array.from(byProblem.values()).map((entry, idx) => {
                   const a = entry.latest
                   const { dex, code } = getProblemDex(a.problem_id)
                   const isShiny = redeemed.has(a.problem_id)
@@ -390,10 +391,14 @@ export function HistoryPage({
                     <button
                       key={a.problem_id}
                       type="button"
-                      className={`pokedex-card ${statusClass} ${isShiny ? 'is-shiny' : ''} ${
+                      className={`pokedex-card stagger-enter ${
+                        effects === 'full' ? 'tilt-card' : ''
+                      } ${statusClass} ${isShiny ? 'is-shiny' : ''} ${
                         selected?.id === a.id ? 'selected' : ''
                       }`}
+                      style={{ '--stagger': Math.min(idx, 10) } as CSSProperties}
                       onClick={() => openDetail(a)}
+                      {...getTiltHandlers(effects)}
                     >
                       <div className="pokedex-card-top">
                         <span className="pokedex-dex-code">{code}</span>

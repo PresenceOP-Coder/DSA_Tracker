@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { prefersReducedMotion, type EffectsLevel } from '../theme/effects'
 import { getRotomAssets } from '../theme/pokemonAssets'
+import { playBlip } from '../theme/sound'
 
 export interface DialoguePart {
   speaker?: string
@@ -46,7 +47,10 @@ export function BattleDialogue({
     const t = window.setTimeout(() => {
       setCharCount((c) => {
         const next = c + 1
-        if (next % 3 === 0) onTypeTick?.()
+        if (next % 3 === 0) {
+          if (onTypeTick) onTypeTick()
+          else playBlip('tick')
+        }
         return next
       })
     }, 30)
