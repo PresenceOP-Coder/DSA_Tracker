@@ -3,6 +3,7 @@ import { Check, History, Link2, Plus, Sparkles, Zap } from 'lucide-react'
 import { createAttempt, findSimilarAttempts, listPatterns, parseMetaURL } from '../api'
 import { BattleOutcomeMenu } from '../components/BattleOutcomeMenu'
 import { HintLadder } from '../components/HintLadder'
+import { PageHeroBanner } from '../components/PageHeroBanner'
 import { PokeDivider } from '../components/PokeDivider'
 import { TimerBar } from '../components/TimerBar'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
@@ -348,452 +349,497 @@ export function LogAttemptPage({
     )
     .slice(0, 8)
 
+  const isTimerRunning = draft.runningSinceMs !== null
+
   return (
     <div className="page-container">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">{flavorText ? 'Log an encounter' : 'Log an attempt'}</h1>
-          <p className="page-subtitle">{copy.logSubtitle}</p>
-        </div>
-
-        <button
-          type="button"
-          className={`mode-toggle ${draft.quickMode ? 'active' : ''}`}
-          onClick={() => setDraft((prev) => ({ ...prev, quickMode: !prev.quickMode }))}
-          title="Quick mode asks only for outcome, click, and mistake type"
-        >
-          <Zap size={14} />
-          Quick mode: {draft.quickMode ? 'On' : 'Off'}
-        </button>
-      </div>
-
-      <TimerBar
-        elapsedSec={elapsedSec}
-        isRunning={draft.runningSinceMs !== null}
-        stuckEvents={draft.stuckEvents}
+      <PageHeroBanner
+        title={flavorText ? 'Log an encounter' : 'Log an attempt'}
+        subtitle={copy.logSubtitle}
         theme={theme}
         stage={stage}
-        effects={effects}
-        onToggleRun={toggleTimer}
-        onReset={resetTimer}
-        onSetElapsed={setElapsedManual}
-        onAddStuck={(ev) =>
-          setDraft((prev) => ({ ...prev, stuckEvents: [...prev.stuckEvents, ev] }))
-        }
-        onRemoveStuck={(idx) =>
-          setDraft((prev) => ({
-            ...prev,
-            stuckEvents: prev.stuckEvents.filter((_, i) => i !== idx),
-          }))
-        }
-      />
-
-      <HintLadder
-        title={draft.title}
-        url={draft.url}
-        difficulty={draft.difficulty}
-        firstInstinct={draft.firstInstinct}
-        stuckReason={draft.stuckReason}
-        hints={draft.hints}
-        theme={theme}
-        effects={effects}
-        refreshToken={refreshToken}
-        onHintReceived={(h) =>
-          setDraft((prev) => ({
-            ...prev,
-            hints: [...prev.hints, h],
-            hintLevel: Math.max(prev.hintLevel, h.level),
-            outcome: prev.outcome === 'solo' ? 'hint' : prev.outcome,
-          }))
+        actions={
+          <button
+            type="button"
+            className={`mode-toggle ${draft.quickMode ? 'active' : ''}`}
+            onClick={() => setDraft((prev) => ({ ...prev, quickMode: !prev.quickMode }))}
+            title="Quick mode asks only for outcome, click, and mistake type"
+          >
+            <Zap size={14} />
+            Quick mode: {draft.quickMode ? 'On' : 'Off'}
+          </button>
         }
       />
 
       {savedBanner && (
-        <div className="banner banner-success" role="status">
+        <div className="banner banner-success" role="status" style={{ marginTop: 18 }}>
           <Check size={16} />
           <span>{savedBanner}</span>
         </div>
       )}
 
       {error && (
-        <div className="banner banner-error" role="alert">
+        <div className="banner banner-error" role="alert" style={{ marginTop: 18 }}>
           <span>{error}</span>
         </div>
       )}
 
-      <PokeDivider label="Log encounter details" />
+      <PokeDivider label="Encounter log" />
 
-      <form
-        className="journal-form"
-        onSubmit={handleSubmit}
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-            void handleSubmit()
-          }
-        }}
-      >
-        <section className="form-card game-panel has-folder-tab">
-          <span className="folder-tab" aria-hidden="true">
-            PROBLEM
-          </span>
-          <div className="field-grid">
-            <div className="field field-span-2">
-              <label htmlFor="problem-url" className="label">
-                Problem URL
-              </label>
-              <div className="input-with-btn">
-                <input
-                  id="problem-url"
-                  type="url"
-                  className="input"
-                  value={draft.url}
-                  onChange={(e) => setDraft((p) => ({ ...p, url: e.target.value }))}
-                  onBlur={() => void handleParseURL(draft.url)}
-                  placeholder="https://leetcode.com/problems/..."
-                />
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={!draft.url.trim() || parsingURL}
-                  onClick={() => void handleParseURL(draft.url)}
-                >
-                  <Link2 size={14} />
-                  {parsingURL ? 'Fetching...' : 'Auto-fill'}
-                </button>
-              </div>
-            </div>
+      <div className="asym-layout">
+        <div className="asym-main">
+          <form
+            className="journal-form"
+            onSubmit={handleSubmit}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                void handleSubmit()
+              }
+            }}
+          >
+            <section className="form-card game-panel has-folder-tab">
+              <span className="folder-tab" aria-hidden="true">
+                PROBLEM
+              </span>
+              <div className="field-grid">
+                <div className="field field-span-2">
+                  <label htmlFor="problem-url" className="label">
+                    Problem URL
+                  </label>
+                  <div className="input-with-btn">
+                    <input
+                      id="problem-url"
+                      type="url"
+                      className="input"
+                      value={draft.url}
+                      onChange={(e) => setDraft((p) => ({ ...p, url: e.target.value }))}
+                      onBlur={() => void handleParseURL(draft.url)}
+                      placeholder="https://leetcode.com/problems/..."
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={!draft.url.trim() || parsingURL}
+                      onClick={() => void handleParseURL(draft.url)}
+                    >
+                      <Link2 size={14} />
+                      {parsingURL ? 'Fetching...' : 'Auto-fill'}
+                    </button>
+                  </div>
+                </div>
 
-            <div className="field field-span-2">
-              <label htmlFor="problem-title" className="label">
-                Problem title <span className="req">*</span>
-              </label>
-              <input
-                id="problem-title"
-                type="text"
-                className="input"
-                value={draft.title}
-                onChange={(e) => setDraft((p) => ({ ...p, title: e.target.value }))}
-                placeholder="e.g. 3. Longest Substring Without Repeating Characters"
-              />
-            </div>
-
-            {!draft.quickMode && (
-              <>
-                <div className="field">
-                  <label htmlFor="problem-platform" className="label">
-                    Platform
+                <div className="field field-span-2">
+                  <label htmlFor="problem-title" className="label">
+                    Problem title <span className="req">*</span>
                   </label>
                   <input
-                    id="problem-platform"
+                    id="problem-title"
                     type="text"
                     className="input"
-                    value={draft.platform}
-                    onChange={(e) => setDraft((p) => ({ ...p, platform: e.target.value }))}
-                    placeholder="LeetCode, Codeforces, CSES..."
+                    value={draft.title}
+                    onChange={(e) => setDraft((p) => ({ ...p, title: e.target.value }))}
+                    placeholder="e.g. 3. Longest Substring Without Repeating Characters"
                   />
                 </div>
 
-                <div className="field">
-                  <label className="label">Difficulty</label>
-                  <div className="pill-group">
-                    {DIFFICULTIES.map((diff) => (
-                      <button
-                        key={diff}
-                        type="button"
-                        className={`pill ${draft.difficulty === diff ? `pill-selected diff-${diff.toLowerCase()}` : ''}`}
-                        onClick={() =>
-                          setDraft((p) => ({
-                            ...p,
-                            difficulty: p.difficulty === diff ? '' : diff,
-                          }))
-                        }
-                      >
-                        {diff}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        </section>
-
-        <section className="form-card game-panel has-folder-tab">
-          <span className="folder-tab" aria-hidden="true">
-            OUTCOME &amp; CLICK
-          </span>
-          <div className="field-grid">
-            <div className="field field-span-2">
-              <label className="label">
-                Outcome <span className="req">*</span>
-              </label>
-              <BattleOutcomeMenu
-                value={draft.outcome}
-                onChange={(outcome) => setDraft((p) => ({ ...p, outcome }))}
-                flavorText={flavorText}
-              />
-            </div>
-
-            {!draft.quickMode && (
-              <>
-                <div className="field">
-                  <label htmlFor="first-instinct" className="label">
-                    First instinct
-                  </label>
-                  <textarea
-                    id="first-instinct"
-                    rows={2}
-                    className="textarea"
-                    value={draft.firstInstinct}
-                    onChange={(e) => setDraft((p) => ({ ...p, firstInstinct: e.target.value }))}
-                    placeholder="What approach did you try first (1-2 sentences)?"
-                  />
-                </div>
-
-                <div className="field">
-                  <label htmlFor="stuck-reason" className="label">
-                    Where it broke
-                  </label>
-                  <textarea
-                    id="stuck-reason"
-                    rows={2}
-                    className="textarea"
-                    value={draft.stuckReason}
-                    onChange={(e) => setDraft((p) => ({ ...p, stuckReason: e.target.value }))}
-                    placeholder="Which constraint, edge case, or transition broke your first idea?"
-                  />
-                </div>
-              </>
-            )}
-
-            <div className="field field-span-2 click-highlight">
-              <label htmlFor="the-click" className="label label-click">
-                <Sparkles size={14} />
-                The click (key insight in your own words) <span className="req">*</span>
-              </label>
-              <textarea
-                id="the-click"
-                rows={2}
-                className="textarea textarea-click"
-                value={draft.click}
-                onChange={(e) => setDraft((p) => ({ ...p, click: e.target.value }))}
-                placeholder="One crisp sentence you'd want to recall when reviewing this problem in a week..."
-              />
-            </div>
-
-            <div className="field">
-              <label htmlFor="mistake-type" className="label">
-                Mistake type
-              </label>
-              <select
-                id="mistake-type"
-                className="select"
-                value={draft.mistakeType}
-                onChange={(e) => setDraft((p) => ({ ...p, mistakeType: e.target.value }))}
-              >
-                <option value="">None / clean solve</option>
-                {MISTAKE_TAXONOMY.map((mt) => (
-                  <option key={mt} value={mt}>
-                    {mt}
-                  </option>
-                ))}
-              </select>
-              <div style={{ marginTop: 6 }}>
-                <MistakeTypeChip mistakeType={draft.mistakeType} size="sm" />
-              </div>
-            </div>
-
-            {!draft.quickMode && (
-              <div className="field">
-                <label className="label">Confidence (1 = shaky, 5 = solid)</label>
-                <div className="pill-group">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      className={`pill pill-num ${draft.confidence === n ? 'pill-selected' : ''}`}
-                      onClick={() =>
-                        setDraft((p) => ({
-                          ...p,
-                          confidence: p.confidence === n ? null : n,
-                        }))
-                      }
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
-
-        {!draft.quickMode && (
-          <section className="form-card game-panel has-folder-tab">
-            <span className="folder-tab" aria-hidden="true">
-              TAGS &amp; CODE
-            </span>
-            <div className="field-grid">
-              <div className="field field-span-2">
-                <label htmlFor="pattern-input" className="label">
-                  Pattern tags
-                </label>
-                <div className="tag-editor">
-                  <div className="tag-chips">
-                    {draft.patterns.map((p) => (
-                      <PatternTypeChip
-                        key={p}
-                        pattern={p}
-                        size="md"
-                        onRemove={() => removePattern(p)}
+                {!draft.quickMode && (
+                  <>
+                    <div className="field">
+                      <label htmlFor="problem-platform" className="label">
+                        Platform
+                      </label>
+                      <input
+                        id="problem-platform"
+                        type="text"
+                        className="input"
+                        value={draft.platform}
+                        onChange={(e) => setDraft((p) => ({ ...p, platform: e.target.value }))}
+                        placeholder="LeetCode, Codeforces, CSES..."
                       />
-                    ))}
-                    <input
-                      id="pattern-input"
-                      type="text"
-                      className="tag-input"
-                      value={patternInput}
-                      onChange={(e) => setPatternInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ',') {
-                          e.preventDefault()
-                          addPattern(patternInput)
-                        }
-                      }}
-                      placeholder="Type pattern (e.g. Sliding Window, Monotonic Stack) and press Enter"
-                    />
-                  </div>
-                </div>
+                    </div>
 
-                {(suggestedTags.length > 0 || patternSuggestions.length > 0) && (
-                  <div className="tag-suggestions">
-                    {suggestedTags
-                      .filter(
-                        (t) => !draft.patterns.some((p) => p.toLowerCase() === t.toLowerCase())
-                      )
-                      .map((t) => (
-                        <button
-                          key={`sug-${t}`}
-                          type="button"
-                          className="tag-suggest-btn tag-suggest-remote"
-                          onClick={() => addPattern(t)}
-                        >
-                          <Plus size={11} />
-                          {t}
-                        </button>
-                      ))}
-                    {patternSuggestions.map((t) => (
-                      <button
-                        key={`known-${t}`}
-                        type="button"
-                        className="tag-suggest-btn"
-                        onClick={() => addPattern(t)}
-                      >
-                        <Plus size={11} />
-                        {t}
-                      </button>
-                    ))}
-                  </div>
+                    <div className="field">
+                      <label className="label">Difficulty</label>
+                      <div className="pill-group">
+                        {DIFFICULTIES.map((diff) => (
+                          <button
+                            key={diff}
+                            type="button"
+                            className={`pill ${draft.difficulty === diff ? `pill-selected diff-${diff.toLowerCase()}` : ''}`}
+                            onClick={() =>
+                              setDraft((p) => ({
+                                ...p,
+                                difficulty: p.difficulty === diff ? '' : diff,
+                              }))
+                            }
+                          >
+                            {diff}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
                 )}
               </div>
+            </section>
 
-              <div className="field">
-                <label htmlFor="failed-code" className="label">
-                  Failed code (optional)
-                </label>
-                <textarea
-                  id="failed-code"
-                  rows={6}
-                  className="textarea code-textarea"
-                  value={draft.failedCode}
-                  onChange={(e) => setDraft((p) => ({ ...p, failedCode: e.target.value }))}
-                  placeholder="Paste the attempt that failed or had the bug..."
-                />
+            <section className="form-card game-panel has-folder-tab key-item-panel">
+              <span className="folder-tab folder-tab-key" aria-hidden="true">
+                KEY INSIGHT
+              </span>
+              <div className="field-grid">
+                <div className="field field-span-2 click-highlight">
+                  <label htmlFor="the-click" className="label label-click">
+                    <Sparkles size={14} />
+                    The click (key insight in your own words) <span className="req">*</span>
+                  </label>
+                  <textarea
+                    id="the-click"
+                    rows={2}
+                    className="textarea textarea-click"
+                    value={draft.click}
+                    onChange={(e) => setDraft((p) => ({ ...p, click: e.target.value }))}
+                    placeholder="One crisp sentence you'd want to recall when reviewing this problem in a week..."
+                  />
+                </div>
+
+                <div className="field field-span-2">
+                  <label htmlFor="mistake-type" className="label">
+                    Mistake type
+                  </label>
+                  <div className="mistake-inline-row">
+                    <select
+                      id="mistake-type"
+                      className="select"
+                      value={draft.mistakeType}
+                      onChange={(e) => setDraft((p) => ({ ...p, mistakeType: e.target.value }))}
+                    >
+                      <option value="">None / clean solve</option>
+                      {MISTAKE_TAXONOMY.map((mt) => (
+                        <option key={mt} value={mt}>
+                          {mt}
+                        </option>
+                      ))}
+                    </select>
+                    <MistakeTypeChip mistakeType={draft.mistakeType} size="sm" />
+                  </div>
+                </div>
+
+                {!draft.quickMode && (
+                  <>
+                    <div className="field">
+                      <label htmlFor="first-instinct" className="label">
+                        First instinct
+                      </label>
+                      <textarea
+                        id="first-instinct"
+                        rows={2}
+                        className="textarea"
+                        value={draft.firstInstinct}
+                        onChange={(e) => setDraft((p) => ({ ...p, firstInstinct: e.target.value }))}
+                        placeholder="What approach did you try first (1-2 sentences)?"
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="stuck-reason" className="label">
+                        Where it broke
+                      </label>
+                      <textarea
+                        id="stuck-reason"
+                        rows={2}
+                        className="textarea"
+                        value={draft.stuckReason}
+                        onChange={(e) => setDraft((p) => ({ ...p, stuckReason: e.target.value }))}
+                        placeholder="Which constraint, edge case, or transition broke your first idea?"
+                      />
+                    </div>
+                  </>
+                )}
               </div>
+            </section>
 
-              <div className="field">
-                <label htmlFor="final-code" className="label">
-                  Final code (optional)
-                </label>
-                <textarea
-                  id="final-code"
-                  rows={6}
-                  className="textarea code-textarea"
-                  value={draft.finalCode}
-                  onChange={(e) => setDraft((p) => ({ ...p, finalCode: e.target.value }))}
-                  placeholder="Paste the accepted solution..."
-                />
-              </div>
-
-              <div className="field field-span-2">
-                <label htmlFor="notes" className="label">
-                  Notes (optional)
-                </label>
-                <textarea
-                  id="notes"
-                  rows={2}
-                  className="textarea"
-                  value={draft.notes}
-                  onChange={(e) => setDraft((p) => ({ ...p, notes: e.target.value }))}
-                  placeholder="Any follow-up reminder or complexity note..."
-                />
-              </div>
-            </div>
-          </section>
-        )}
-
-        {similarMatches.length > 0 && (
-          <section className="similar-box" aria-label="Similar past attempts">
-            <div className="similar-head">
-              <History size={15} />
-              <span>{copy.similarTitle}</span>
-            </div>
-            <div className="similar-list">
-              {similarMatches.map((m) => (
-                <div key={m.attempt_id} className="similar-item">
-                  <div className="similar-top">
-                    <strong>{m.problem_title}</strong>
-                    <div className="attempt-meta-inline">
-                      {m.mistake_type && <MistakeTypeChip mistakeType={m.mistake_type} size="sm" />}
-                      {m.reasons.map((r) => (
-                        <span key={r} className="meta-tag">
-                          {r}
-                        </span>
+            {!draft.quickMode && (
+              <section className="form-card game-panel has-folder-tab">
+                <span className="folder-tab" aria-hidden="true">
+                  DETAILS
+                </span>
+                <div className="field-grid">
+                  <div className="field field-span-2">
+                    <label className="label">Confidence (1 = shaky, 5 = solid)</label>
+                    <div className="pill-group">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          className={`pill pill-num ${draft.confidence === n ? 'pill-selected' : ''}`}
+                          onClick={() =>
+                            setDraft((p) => ({
+                              ...p,
+                              confidence: p.confidence === n ? null : n,
+                            }))
+                          }
+                        >
+                          {n}
+                        </button>
                       ))}
                     </div>
                   </div>
-                  <p className="similar-click">{m.click}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
 
-        <div className="form-actions">
-          <span className="muted-sm">Tip: Ctrl/Cmd + Enter to save</span>
-          <div className="form-actions-right">
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => {
-                setDraft({ ...DEFAULT_DRAFT, quickMode: draft.quickMode })
-                setSuggestedTags([])
-                setError(null)
-              }}
-            >
-              Clear form
-            </button>
-            <button
-              ref={saveBtnRef}
-              type="submit"
-              className="btn btn-primary"
-              disabled={submitting}
-            >
-              {submitting ? 'Saving...' : 'Save attempt'}
-            </button>
-          </div>
+                  <div className="field field-span-2">
+                    <label htmlFor="pattern-input" className="label">
+                      Pattern tags
+                    </label>
+                    <div className="tag-editor">
+                      <div className="tag-chips">
+                        {draft.patterns.map((p) => (
+                          <PatternTypeChip
+                            key={p}
+                            pattern={p}
+                            size="md"
+                            onRemove={() => removePattern(p)}
+                          />
+                        ))}
+                        <input
+                          id="pattern-input"
+                          type="text"
+                          className="tag-input"
+                          value={patternInput}
+                          onChange={(e) => setPatternInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ',') {
+                              e.preventDefault()
+                              addPattern(patternInput)
+                            }
+                          }}
+                          placeholder="Type pattern (e.g. Sliding Window, Monotonic Stack) and press Enter"
+                        />
+                      </div>
+                    </div>
+
+                    {(suggestedTags.length > 0 || patternSuggestions.length > 0) && (
+                      <div className="tag-suggestions">
+                        {suggestedTags
+                          .filter(
+                            (t) => !draft.patterns.some((p) => p.toLowerCase() === t.toLowerCase())
+                          )
+                          .map((t) => (
+                            <button
+                              key={`sug-${t}`}
+                              type="button"
+                              className="tag-suggest-btn tag-suggest-remote"
+                              onClick={() => addPattern(t)}
+                            >
+                              <Plus size={11} />
+                              {t}
+                            </button>
+                          ))}
+                        {patternSuggestions.map((t) => (
+                          <button
+                            key={`known-${t}`}
+                            type="button"
+                            className="tag-suggest-btn"
+                            onClick={() => addPattern(t)}
+                          >
+                            <Plus size={11} />
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="failed-code" className="label">
+                      Failed code (optional)
+                    </label>
+                    <textarea
+                      id="failed-code"
+                      rows={5}
+                      className="textarea code-textarea"
+                      value={draft.failedCode}
+                      onChange={(e) => setDraft((p) => ({ ...p, failedCode: e.target.value }))}
+                      placeholder="Paste the attempt that failed or had the bug..."
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="final-code" className="label">
+                      Final code (optional)
+                    </label>
+                    <textarea
+                      id="final-code"
+                      rows={5}
+                      className="textarea code-textarea"
+                      value={draft.finalCode}
+                      onChange={(e) => setDraft((p) => ({ ...p, finalCode: e.target.value }))}
+                      placeholder="Paste the accepted solution..."
+                    />
+                  </div>
+
+                  <div className="field field-span-2">
+                    <label htmlFor="notes" className="label">
+                      Notes (optional)
+                    </label>
+                    <textarea
+                      id="notes"
+                      rows={2}
+                      className="textarea"
+                      value={draft.notes}
+                      onChange={(e) => setDraft((p) => ({ ...p, notes: e.target.value }))}
+                      placeholder="Any follow-up reminder or complexity note..."
+                    />
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {similarMatches.length > 0 && (
+              <section className="similar-box game-panel" aria-label="Similar past attempts">
+                <div className="similar-head">
+                  <History size={15} />
+                  <span>{copy.similarTitle}</span>
+                </div>
+                <div className="similar-list">
+                  {similarMatches.map((m) => (
+                    <div key={m.attempt_id} className="similar-item">
+                      <div className="similar-top">
+                        <strong>{m.problem_title}</strong>
+                        <div className="attempt-meta-inline">
+                          {m.mistake_type && <MistakeTypeChip mistakeType={m.mistake_type} size="sm" />}
+                          {m.reasons.map((r) => (
+                            <span key={r} className="meta-tag">
+                              {r}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <p className="similar-click">{m.click}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section className="form-card game-panel has-folder-tab battle-outcome-panel">
+              <span className="folder-tab" aria-hidden="true">
+                OUTCOME
+              </span>
+              <div className="field-grid">
+                <div className="field field-span-2">
+                  <label className="label">
+                    Outcome <span className="req">*</span>
+                  </label>
+                  <BattleOutcomeMenu
+                    value={draft.outcome}
+                    onChange={(outcome) => setDraft((p) => ({ ...p, outcome }))}
+                    flavorText={flavorText}
+                  />
+                </div>
+              </div>
+
+              <div className="form-actions">
+                <span className="muted-sm">Tip: Ctrl/Cmd + Enter to save</span>
+                <div className="form-actions-right">
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => {
+                      setDraft({ ...DEFAULT_DRAFT, quickMode: draft.quickMode })
+                      setSuggestedTags([])
+                      setError(null)
+                    }}
+                  >
+                    Clear form
+                  </button>
+                  <button
+                    ref={saveBtnRef}
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={submitting}
+                  >
+                    {submitting ? 'Saving...' : 'Save attempt'}
+                  </button>
+                </div>
+              </div>
+            </section>
+          </form>
         </div>
-      </form>
+
+        <aside className="asym-side sticky-col" aria-label="Encounter Pokédex unit">
+          <div className="pokedex-device-panel game-panel has-folder-tab">
+            <span className="folder-tab" aria-hidden="true">
+              POKÉDEX UNIT
+            </span>
+            <div className="pokedex-bezel">
+              <div className="pokedex-hardware">
+                <span
+                  className={`pokedex-lens pokedex-lens-sm ${isTimerRunning ? 'is-active' : ''}`}
+                  aria-hidden="true"
+                />
+                <div className="pokedex-leds" aria-hidden="true">
+                  <span
+                    className={`pokedex-led led-red ${draft.stuckEvents.length > 0 ? 'is-on' : ''}`}
+                    title="Stuck flag"
+                  />
+                  <span
+                    className={`pokedex-led led-yellow ${draft.hints.length > 0 ? 'is-on' : ''}`}
+                    title="Hints active"
+                  />
+                  <span
+                    className={`pokedex-led led-green ${isTimerRunning ? 'is-on' : ''}`}
+                    title="Timer active"
+                  />
+                </div>
+              </div>
+              <span className="pokedex-unit-tag">SCANNER MK-II</span>
+            </div>
+
+            <TimerBar
+              embedded
+              elapsedSec={elapsedSec}
+              isRunning={isTimerRunning}
+              stuckEvents={draft.stuckEvents}
+              theme={theme}
+              stage={stage}
+              effects={effects}
+              onToggleRun={toggleTimer}
+              onReset={resetTimer}
+              onSetElapsed={setElapsedManual}
+              onAddStuck={(ev) =>
+                setDraft((prev) => ({ ...prev, stuckEvents: [...prev.stuckEvents, ev] }))
+              }
+              onRemoveStuck={(idx) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  stuckEvents: prev.stuckEvents.filter((_, i) => i !== idx),
+                }))
+              }
+            />
+
+            <HintLadder
+              embedded
+              title={draft.title}
+              url={draft.url}
+              difficulty={draft.difficulty}
+              firstInstinct={draft.firstInstinct}
+              stuckReason={draft.stuckReason}
+              hints={draft.hints}
+              theme={theme}
+              effects={effects}
+              refreshToken={refreshToken}
+              onHintReceived={(h) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  hints: [...prev.hints, h],
+                  hintLevel: Math.max(prev.hintLevel, h.level),
+                  outcome: prev.outcome === 'solo' ? 'hint' : prev.outcome,
+                }))
+              }
+            />
+          </div>
+        </aside>
+      </div>
     </div>
   )
 }

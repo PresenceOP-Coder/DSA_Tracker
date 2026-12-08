@@ -12,13 +12,25 @@ import { CodeDiff } from '../components/CodeDiff'
 import { HPBar } from '../components/HPBar'
 import { EmptyStateMascot, ThemeSpinner } from '../components/Mascots'
 import { OutcomeBadge } from '../components/OutcomeBadge'
+import { PageHeroBanner } from '../components/PageHeroBanner'
 import { PokeDivider } from '../components/PokeDivider'
-import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
+import {
+  EnergySymbolChip,
+  MistakeTypeChip,
+  TYPE_PALETTE,
+  mistakeToType,
+  patternToType,
+} from '../components/TypeChip'
 import { WeeklyCatchRing } from '../components/WeeklyCatchRing'
 import { getThemedCopy, type Theme } from '../theme/copy'
 import { prefersReducedMotion, type EffectsLevel } from '../theme/effects'
 import type { EvolutionStage } from '../theme/gameConfig'
-import { getItemSprite, getMascotStageAssets } from '../theme/pokemonAssets'
+import {
+  getItemSprite,
+  getMascotStageAssets,
+  getPokedexArtwork,
+  getProblemDex,
+} from '../theme/pokemonAssets'
 import { playBlip } from '../theme/sound'
 import { recordReviewAction } from '../theme/trainerState'
 import {
@@ -205,6 +217,23 @@ export function ReviewPage({
     })
   }
 
+  const dueCount = data?.cards.length ?? 0
+  const ballBeltCount = Math.min(dueCount, 8)
+  const cardType = currentCard
+    ? currentCard.attempt.mistake_type
+      ? mistakeToType(currentCard.attempt.mistake_type)
+      : currentCard.attempt.patterns[0]
+        ? patternToType(currentCard.attempt.patterns[0])
+        : theme === 'dark'
+          ? 'ghost'
+          : 'psychic'
+    : theme === 'dark'
+      ? 'ghost'
+      : 'psychic'
+  const cardTypePalette = TYPE_PALETTE[cardType]
+  const cardDex = currentCard ? getProblemDex(currentCard.attempt.problem.id) : null
+  const easeHpDisplay = currentCard ? Math.round(currentCard.ease * 40) : 100
+
   return (
     <div className="page-container">
       {wildFlash && <div className="wild-encounter-flash" aria-hidden="true" />}
@@ -229,22 +258,14 @@ export function ReviewPage({
           ))}
         </div>
       )}
-      <div className="page-header stagger-enter">
-        <div>
-          <h1 className="page-title">{flavorText ? 'Training' : 'Review queue'}</h1>
-          <p className="page-subtitle">{copy.reviewSubtitle}</p>
-        </div>
 
-        <div className="review-header-stats">
-          <WeeklyCatchRing completedCount={weeklyReviewsCount} />
-          {data && (
-            <span className="review-counter">
-              {practiceAhead
-                ? `${data.cards.length} cards in practice mode`
-                : `${data.cards.length} due · ${data.total_cards} total`}
-            </span>
-          )}
-          {practiceAhead && (
+      <PageHeroBanner
+        title={flavorText ? 'Training' : 'Review queue'}
+        subtitle={copy.reviewSubtitle}
+        theme={theme}
+        stage={stage}
+        actions={
+          practiceAhead ? (
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -252,349 +273,415 @@ export function ReviewPage({
             >
               Back to due only
             </button>
-          )}
-        </div>
-      </div>
+          ) : undefined
+        }
+      />
 
       {error && (
-        <div className="banner banner-error" role="alert">
+        <div className="banner banner-error" role="alert" style={{ marginTop: 18 }}>
           {error}
         </div>
       )}
 
       {loading ? (
-        <div className="empty-state">
+        <div className="empty-state" style={{ marginTop: 24 }}>
           <ThemeSpinner theme={theme} label="Loading due cards..." />
         </div>
       ) : !currentCard ? (
-        <div className="review-empty-card">
-          <EmptyStateMascot theme={theme} stage={stage} effects={effects} />
-          <h2>{copy.reviewEmptyTitle}</h2>
-          <p className="muted">
-            {data?.total_cards === 0
-              ? copy.reviewEmptyZero
-              : reviewedInSession > 0
-                ? `You reviewed ${reviewedInSession} insight card${reviewedInSession === 1 ? '' : 's'} this session.`
-                : copy.reviewEmptyQueueClear}
-          </p>
-          {data?.next_due_at && (
-            <p className="muted-sm">
-              Next card due: {new Date(data.next_due_at).toLocaleString()}
-            </p>
-          )}
-          {data && data.total_cards > 0 && !practiceAhead && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => setPracticeAhead(true)}
-            >
-              <RotateCcw size={14} />
-              Practice all {data.total_cards} cards ahead of schedule
-            </button>
-          )}
+        <div style={{ marginTop: 24 }}>
+          <EmptyStateMascot
+            theme={theme}
+            stage={stage}
+            effects={effects}
+            heading={copy.reviewEmptyTitle}
+            message={
+              data?.total_cards === 0
+                ? copy.reviewEmptyZero
+                : reviewedInSession > 0
+                  ? `You reviewed ${reviewedInSession} insight card${reviewedInSession === 1 ? '' : 's'} this session.`
+                  : copy.reviewEmptyQueueClear
+            }
+          >
+            {data?.next_due_at && (
+              <p className="muted-sm" style={{ margin: 0 }}>
+                Next card due: {new Date(data.next_due_at).toLocaleString()}
+              </p>
+            )}
+            {data && data.total_cards > 0 && !practiceAhead && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setPracticeAhead(true)}
+              >
+                <RotateCcw size={14} />
+                Practice all {data.total_cards} cards ahead of schedule
+              </button>
+            )}
+          </EmptyStateMascot>
         </div>
       ) : (
-        <div className="review-stage">
-          <PokeDivider label="Challenge Card" />
-          <div
-            key={currentCard.id}
-            className={`review-flip-inner ${ratingAnim ? `rate-anim-${ratingAnim}` : ''}`}
-          >
-            {!revealed ? (
-              <article
-                className="review-card tcg-card game-panel has-folder-tab review-face-active"
+        <>
+          <PokeDivider label={revealed ? 'TCG Card · Solution Foil' : 'TCG Challenge Card'} />
+          <div className="asym-layout review-asym">
+            <div className="asym-main review-card-col">
+              <div
+                key={currentCard.id}
+                className={`review-flip-inner ${ratingAnim ? `rate-anim-${ratingAnim}` : ''}`}
               >
-                <span className="folder-tab" aria-hidden="true">
-                  CHALLENGE CARD
-                </span>
-                <div className="review-card-meta">
-                  <div className="detail-badges">
-                    {currentCard.attempt.problem.platform && (
-                      <span className="meta-tag">{currentCard.attempt.problem.platform}</span>
-                    )}
-                    {currentCard.attempt.problem.difficulty && (
-                      <span
-                        className={`meta-tag diff-${currentCard.attempt.problem.difficulty.toLowerCase()}`}
-                      >
-                        {currentCard.attempt.problem.difficulty}
-                      </span>
-                    )}
-                    <OutcomeBadge outcome={currentCard.attempt.outcome} flavorText={flavorText} />
-                  </div>
+                <article
+                  className={`tcg-portrait-card ${revealed ? 'tcg-face-revealed' : 'tcg-face-front'} ${
+                    revealBurst ? 'review-reveal-burst' : ''
+                  }`}
+                  style={
+                    {
+                      '--tcg-type-bg': cardTypePalette.bg,
+                      '--tcg-type-fg': cardTypePalette.fg,
+                    } as CSSProperties
+                  }
+                  {...(revealed ? foilHandlers : {})}
+                >
+                  {effects === 'full' && revealed && <div className="tcg-foil" aria-hidden="true" />}
+                  {revealBurst && <div className="review-burst-ring" aria-hidden="true" />}
 
-                  <div className="review-card-stats">
-                    <span>Reps: {currentCard.repetitions}</span>
-                    <div className="review-ease-hp">
-                      <HPBar
-                        value={easeToPct(currentCard.ease)}
-                        label={`Ease ${currentCard.ease.toFixed(2)}`}
-                        effects={effects}
-                        size="sm"
-                      />
+                  <div className="tcg-card-inner">
+                    {/* Top TCG Name Bar */}
+                    <header className="tcg-name-bar">
+                      <div className="tcg-title-group">
+                        <span className="tcg-stage-tag">
+                          {currentCard.attempt.problem.difficulty || 'BASIC'}
+                        </span>
+                        <h2 className="tcg-name">{currentCard.attempt.problem.title}</h2>
+                      </div>
+                      <div className="tcg-hp-group">
+                        <span className="tcg-hp-badge" title={`Ease ${currentCard.ease.toFixed(2)}`}>
+                          <small>HP</small> {easeHpDisplay}
+                        </span>
+                        <EnergySymbolChip
+                          type={cardType}
+                          label={currentCard.attempt.mistake_type || cardTypePalette.label}
+                          size={28}
+                        />
+                      </div>
+                    </header>
+
+                    {/* TCG Artwork Frame */}
+                    <div className="tcg-art-window">
+                      {cardDex && (
+                        <img
+                          src={getPokedexArtwork(cardDex.dex)}
+                          width={168}
+                          height={168}
+                          alt={`Assigned creature ${cardDex.code}`}
+                          className="tcg-artwork"
+                        />
+                      )}
+                      <div className="tcg-art-caption-strip">
+                        <span>{cardDex?.code ?? 'NO. 000'}</span>
+                        <span>
+                          {currentCard.attempt.problem.platform || 'DSA'} · REPS{' '}
+                          {currentCard.repetitions}
+                        </span>
+                        <OutcomeBadge
+                          outcome={currentCard.attempt.outcome}
+                          flavorText={flavorText}
+                        />
+                      </div>
                     </div>
-                  </div>
-                </div>
 
-                {currentCard.resolve_blind && (
-                  <div className="blind-banner">
-                    <div className="blind-banner-text">
-                      <Flame size={16} />
+                    {/* Pattern Energy Strip */}
+                    <div className="tcg-energy-strip">
+                      <div className="tcg-energy-icons">
+                        {currentCard.attempt.patterns.length > 0 ? (
+                          currentCard.attempt.patterns.map((p) => (
+                            <span key={p} className="tcg-pattern-pill">
+                              <EnergySymbolChip type={patternToType(p)} label={p} size={22} />
+                              <span>{p}</span>
+                            </span>
+                          ))
+                        ) : (
+                          <span className="tcg-pattern-pill">
+                            <EnergySymbolChip type={cardType} label="General" size={22} />
+                            <span>{cardTypePalette.label} Recall</span>
+                          </span>
+                        )}
+                      </div>
+                      {currentCard.attempt.problem.url && (
+                        <a
+                          href={currentCard.attempt.problem.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="tcg-problem-link"
+                        >
+                          Source <ExternalLink size={11} />
+                        </a>
+                      )}
+                    </div>
+
+                    {currentCard.resolve_blind && (
+                      <div className="blind-banner tcg-blind-alert">
+                        <div className="blind-banner-text">
+                          <Flame size={15} />
+                          <span>Slipping insight — re-solve blind recommended.</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-stuck btn-sm"
+                          onClick={() => triggerResolveBlind(currentCard)}
+                        >
+                          Re-solve blind
+                        </button>
+                      </div>
+                    )}
+
+                    {/* TCG Attack / Move Box */}
+                    <div className="tcg-move-box">
+                      <div className="tcg-move-head">
+                        <div className="tcg-move-cost">
+                          <EnergySymbolChip type={cardType} size={20} />
+                          <strong className="tcg-move-name">First Instinct</strong>
+                        </div>
+                        <span className="tcg-move-dmg">
+                          {currentCard.attempt.duration_sec !== null
+                            ? formatDuration(currentCard.attempt.duration_sec)
+                            : `${Math.round(currentCard.ease * 10)} PWR`}
+                        </span>
+                      </div>
+                      <p className="tcg-move-desc">
+                        {currentCard.attempt.first_instinct || (
+                          <em className="muted">
+                            No first instinct recorded — recall the key insight from memory.
+                          </em>
+                        )}
+                      </p>
+                    </div>
+
+                    {/* TCG Card Footer: Reveal CTA on front OR Key Insight on back */}
+                    {!revealed ? (
+                      <div className="tcg-footer-reveal">
+                        <button
+                          type="button"
+                          className="btn btn-primary review-reveal-btn"
+                          onClick={triggerReveal}
+                        >
+                          <Eye size={16} />
+                          Reveal the click
+                        </button>
+                        <span className="tcg-shortcut-hint">Shortcut: Space or Enter</span>
+                      </div>
+                    ) : (
+                      <div className="tcg-footer-insight">
+                        <div className="detail-click-box tcg-click-box">
+                          <span className="detail-section-label">
+                            <Sparkles size={13} /> Pokédex Key Insight (The Click)
+                          </span>
+                          <p>{currentCard.attempt.click}</p>
+                        </div>
+
+                        {(currentCard.attempt.stuck_reason || currentCard.attempt.mistake_type) && (
+                          <div className="tcg-meta-split">
+                            {currentCard.attempt.stuck_reason && (
+                              <div className="tcg-meta-cell">
+                                <span className="detail-section-label">Where it broke</span>
+                                <p className="detail-text">{currentCard.attempt.stuck_reason}</p>
+                              </div>
+                            )}
+                            {currentCard.attempt.mistake_type && (
+                              <div className="tcg-meta-cell">
+                                <span className="detail-section-label">Mistake type</span>
+                                <div>
+                                  <MistakeTypeChip mistakeType={currentCard.attempt.mistake_type} />
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <footer className="tcg-card-bottom-bar">
+                      <span>EASE {currentCard.ease.toFixed(2)}</span>
                       <span>
-                        This insight keeps slipping — consider a fresh <strong>re-solve blind</strong>.
+                        INT {currentCard.interval_days}d · REPS {currentCard.repetitions}
                       </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-stuck btn-sm"
-                      onClick={() => triggerResolveBlind(currentCard)}
-                    >
-                      Re-solve blind
-                    </button>
+                    </footer>
+                  </div>
+                </article>
+              </div>
+
+              {revealed &&
+                (currentCard.attempt.failed_code || currentCard.attempt.final_code) && (
+                  <div className="tcg-codediff-wrap">
+                    <CodeDiff
+                      failedCode={currentCard.attempt.failed_code}
+                      finalCode={currentCard.attempt.final_code}
+                    />
                   </div>
                 )}
+            </div>
 
-                <div className="review-front">
-                  <h2 className="review-problem-title">{currentCard.attempt.problem.title}</h2>
-                  {currentCard.attempt.problem.url && (
-                    <a
-                      href={currentCard.attempt.problem.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="detail-url"
-                    >
-                      Open problem statement <ExternalLink size={12} />
-                    </a>
-                  )}
-
-                  <div className="review-prompt-box">
-                    <span className="detail-section-label">Your first instinct</span>
-                    <p className="review-instinct">
-                      {currentCard.attempt.first_instinct || (
-                        <em className="muted">
-                          No first instinct recorded — recall the key insight for this problem.
-                        </em>
-                      )}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="review-reveal-wrap">
-                  <button
-                    type="button"
-                    className="btn btn-primary review-reveal-btn"
-                    onClick={triggerReveal}
-                  >
-                    <Eye size={16} />
-                    Reveal the click
-                  </button>
-                  <span className="muted-sm">Shortcut: Space or Enter</span>
-                </div>
-              </article>
-            ) : (
-              <article
-                className={`review-card tcg-card tcg-card-foil game-panel has-folder-tab review-face-revealed ${
-                  revealBurst ? 'review-reveal-burst' : ''
-                }`}
-                {...foilHandlers}
-              >
+            <aside className="asym-side sticky-col review-side-col" aria-label="Training controls">
+              <section className="game-panel has-folder-tab review-queue-panel">
                 <span className="folder-tab" aria-hidden="true">
-                  SOLUTION FOIL
+                  DUE ENCOUNTERS
                 </span>
-                {effects === 'full' && <div className="tcg-foil" aria-hidden="true" />}
-                {revealBurst && <div className="review-burst-ring" aria-hidden="true" />}
 
-              <div className="review-card-meta">
-                <div className="detail-badges">
-                  {currentCard.attempt.problem.platform && (
-                    <span className="meta-tag">{currentCard.attempt.problem.platform}</span>
-                  )}
-                  {currentCard.attempt.problem.difficulty && (
-                    <span
-                      className={`meta-tag diff-${currentCard.attempt.problem.difficulty.toLowerCase()}`}
-                    >
-                      {currentCard.attempt.problem.difficulty}
-                    </span>
-                  )}
-                  <OutcomeBadge outcome={currentCard.attempt.outcome} flavorText={flavorText} />
+                <div className="review-belt-row">
+                  <div className="pokeball-belt" aria-label={`${dueCount} due cards`}>
+                    {Array.from({ length: ballBeltCount }).map((_, idx) => (
+                      <img
+                        key={idx}
+                        src={getItemSprite(idx === 0 ? 'master-ball' : 'poke-ball')}
+                        width={26}
+                        height={26}
+                        alt=""
+                        className="pixel-sprite pokeball-belt-ball"
+                      />
+                    ))}
+                    {dueCount > 8 && <span className="belt-overflow">+{dueCount - 8}</span>}
+                  </div>
+                  <span className="review-counter">
+                    {practiceAhead
+                      ? `${dueCount} practice`
+                      : `${dueCount} due · ${data?.total_cards ?? dueCount} total`}
+                  </span>
                 </div>
 
-                <div className="review-card-stats">
-                  <span>Reps: {currentCard.repetitions}</span>
-                  <div className="review-ease-hp">
+                <div className="review-ring-wrap">
+                  <WeeklyCatchRing completedCount={weeklyReviewsCount} />
+                  <div className="review-ease-box">
                     <HPBar
                       value={easeToPct(currentCard.ease)}
-                      label={`Ease ${currentCard.ease.toFixed(2)}`}
+                      label={`Card Ease ${currentCard.ease.toFixed(2)}`}
                       effects={effects}
                       size="sm"
                     />
                   </div>
                 </div>
-              </div>
+              </section>
 
-              <div className="review-front">
-                <h2 className="review-problem-title">{currentCard.attempt.problem.title}</h2>
-                {currentCard.attempt.first_instinct && (
-                  <p className="muted-sm" style={{ margin: '0 0 12px' }}>
-                    <strong>First instinct:</strong> {currentCard.attempt.first_instinct}
-                  </p>
-                )}
-              </div>
+              <section className="game-panel has-folder-tab review-command-panel">
+                <span className="folder-tab" aria-hidden="true">
+                  TRAINER COMMAND
+                </span>
 
-              <div className="review-back">
-                <div className="detail-click-box">
-                  <span className="detail-section-label">
-                    <Sparkles size={13} /> The click
-                  </span>
-                  <p>{currentCard.attempt.click}</p>
-                </div>
-
-                {(currentCard.attempt.stuck_reason || currentCard.attempt.mistake_type) && (
-                  <div className="review-extra-grid">
-                    {currentCard.attempt.stuck_reason && (
-                      <div className="detail-section">
-                        <span className="detail-section-label">Where it broke</span>
-                        <p className="detail-text">{currentCard.attempt.stuck_reason}</p>
-                      </div>
-                    )}
-                    {currentCard.attempt.mistake_type && (
-                      <div className="detail-section">
-                        <span className="detail-section-label">Mistake type</span>
-                        <div>
-                          <MistakeTypeChip mistakeType={currentCard.attempt.mistake_type} />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {currentCard.attempt.patterns.length > 0 && (
-                  <div className="detail-section">
-                    <span className="detail-section-label">Patterns</span>
-                    <div className="detail-chips">
-                      {currentCard.attempt.patterns.map((p) => (
-                        <PatternTypeChip key={p} pattern={p} size="md" />
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {currentCard.attempt.duration_sec !== null && (
-                  <p className="muted-sm">
-                    Original solve time: {formatDuration(currentCard.attempt.duration_sec)}
-                  </p>
-                )}
-
-                <CodeDiff
-                  failedCode={currentCard.attempt.failed_code}
-                  finalCode={currentCard.attempt.final_code}
-                />
-
-                <div className="rating-section">
-                  <div className="rating-grid">
-                    <button
-                      type="button"
-                      className={`rate-btn rate-again ${ratingAnim === 'again' ? 'is-chosen' : ''}`}
-                      disabled={submitting || !revealed}
-                      onClick={() => void handleRate('again')}
-                    >
-                      <span className="rate-title">Again</span>
-                      <span className="rate-sub">
-                        {formatIntervalDays(currentCard.next_intervals.again_days)} · [1]
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`rate-btn rate-hard ${ratingAnim === 'hard' ? 'is-chosen' : ''}`}
-                      disabled={submitting || !revealed}
-                      onClick={() => void handleRate('hard')}
-                    >
-                      <span className="rate-title">
-                        {ratingAnim === 'hard' && <Check size={14} className="rate-tick" />}
-                        Hard
-                      </span>
-                      <span className="rate-sub">
-                        {formatIntervalDays(currentCard.next_intervals.hard_days)} · [2]
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`rate-btn rate-good ${ratingAnim === 'good' ? 'is-chosen' : ''}`}
-                      disabled={submitting || !revealed}
-                      onClick={() => void handleRate('good')}
-                    >
-                      <span className="rate-title">
-                        {ratingAnim === 'good' && <Check size={14} className="rate-tick" />}
-                        Good
-                      </span>
-                      <span className="rate-sub">
-                        {formatIntervalDays(currentCard.next_intervals.good_days)} · [3]
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`rate-btn rate-easy ${ratingAnim === 'easy' ? 'is-chosen' : ''}`}
-                      disabled={submitting || !revealed}
-                      onClick={() => void handleRate('easy')}
-                    >
-                      <span className="rate-title">
-                        {ratingAnim === 'easy' && <Sparkles size={14} className="rate-sparkle" />}
-                        Easy
-                      </span>
-                      <span className="rate-sub">
-                        {formatIntervalDays(currentCard.next_intervals.easy_days)} · [4]
-                      </span>
-                      {ratingAnim === 'easy' && (
-                        <span className="easy-sparkles" aria-hidden="true">
-                          <i />
-                          <i />
-                          <i />
-                        </span>
-                      )}
-                    </button>
-                  </div>
-
-                  <div className="review-secondary-actions">
-                    <div
-                      className={`review-mascot-react ${
-                        ratingAnim === 'again'
-                          ? 'react-again'
-                          : ratingAnim === 'easy'
-                            ? 'react-easy'
-                            : ''
-                      }`}
-                    >
+                <div className="review-side-mascot">
+                  <div
+                    className={`review-mascot-stage ${
+                      ratingAnim === 'again'
+                        ? 'react-again'
+                        : ratingAnim === 'easy'
+                          ? 'react-easy'
+                          : ''
+                    }`}
+                  >
+                    <img
+                      src={mascot.artworkUrl}
+                      width={126}
+                      height={126}
+                      alt={mascot.name}
+                      className="review-side-art"
+                    />
+                    {effects !== 'off' && (
                       <img
-                        src={effects === 'off' ? mascot.artworkUrl : mascot.animatedUrl}
-                        width={32}
-                        height={32}
+                        src={mascot.animatedUrl}
+                        width={36}
+                        height={36}
                         alt=""
                         aria-hidden="true"
-                        className={effects === 'off' ? '' : 'pixel-sprite'}
+                        className="review-side-sprite pixel-sprite"
                       />
-                      {ratingAnim === 'again' && (
-                        <span className="react-sweat" aria-hidden="true">
-                          !
-                        </span>
-                      )}
-                    </div>
-                    {!currentCard.resolve_blind && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        tabIndex={!revealed ? -1 : 0}
-                        onClick={() => triggerResolveBlind(currentCard)}
-                      >
-                        <RotateCcw size={13} />
-                        Re-solve this problem blind
-                      </button>
+                    )}
+                    {ratingAnim === 'again' && (
+                      <span className="react-sweat" aria-hidden="true">
+                        !
+                      </span>
                     )}
                   </div>
+                  <p className="review-cmd-prompt">
+                    {!revealed
+                      ? 'Recall the click first, then press Space or click Reveal.'
+                      : 'How clean was your recall? Rate [1–4] to schedule next review.'}
+                  </p>
                 </div>
-              </div>
-            </article>
-            )}
+
+                <div className="rating-grid rating-grid-2col">
+                  <button
+                    type="button"
+                    className={`rate-btn rate-again ${ratingAnim === 'again' ? 'is-chosen' : ''}`}
+                    disabled={submitting || !revealed}
+                    onClick={() => void handleRate('again')}
+                  >
+                    <span className="rate-title">Again</span>
+                    <span className="rate-sub">
+                      {formatIntervalDays(currentCard.next_intervals.again_days)} · [1]
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`rate-btn rate-hard ${ratingAnim === 'hard' ? 'is-chosen' : ''}`}
+                    disabled={submitting || !revealed}
+                    onClick={() => void handleRate('hard')}
+                  >
+                    <span className="rate-title">
+                      {ratingAnim === 'hard' && <Check size={14} className="rate-tick" />}
+                      Hard
+                    </span>
+                    <span className="rate-sub">
+                      {formatIntervalDays(currentCard.next_intervals.hard_days)} · [2]
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`rate-btn rate-good ${ratingAnim === 'good' ? 'is-chosen' : ''}`}
+                    disabled={submitting || !revealed}
+                    onClick={() => void handleRate('good')}
+                  >
+                    <span className="rate-title">
+                      {ratingAnim === 'good' && <Check size={14} className="rate-tick" />}
+                      Good
+                    </span>
+                    <span className="rate-sub">
+                      {formatIntervalDays(currentCard.next_intervals.good_days)} · [3]
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`rate-btn rate-easy ${ratingAnim === 'easy' ? 'is-chosen' : ''}`}
+                    disabled={submitting || !revealed}
+                    onClick={() => void handleRate('easy')}
+                  >
+                    <span className="rate-title">
+                      {ratingAnim === 'easy' && <Sparkles size={14} className="rate-sparkle" />}
+                      Easy
+                    </span>
+                    <span className="rate-sub">
+                      {formatIntervalDays(currentCard.next_intervals.easy_days)} · [4]
+                    </span>
+                    {ratingAnim === 'easy' && (
+                      <span className="easy-sparkles" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                {!currentCard.resolve_blind && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ width: '100%', justifyContent: 'center', marginTop: 10 }}
+                    onClick={() => triggerResolveBlind(currentCard)}
+                  >
+                    <RotateCcw size={13} />
+                    Re-solve this problem blind
+                  </button>
+                )}
+              </section>
+            </aside>
           </div>
-        </div>
+        </>
       )}
     </div>
   )

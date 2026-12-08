@@ -20,13 +20,18 @@ export interface BadgeContext {
   redemptionProblemIds: Set<number>
   specificClickCount: number
   bestPatternSoloStreak: { pattern: string; streak: number }
+  stuckNotesCount: number
+  uniquePatternsCount: number
 }
+
+export type BadgeShape = 'diamond' | 'hex' | 'round'
 
 export interface BadgeRule {
   id: string
   name: string
   description: string
   iconKind: 'poke-ball' | 'master-ball' | 'rare-candy'
+  shape: BadgeShape
   evaluate: (ctx: BadgeContext) => { earned: boolean; progress: string }
 }
 
@@ -35,6 +40,7 @@ export interface BadgeStatus {
   name: string
   description: string
   iconKind: 'poke-ball' | 'master-ball' | 'rare-candy'
+  shape: BadgeShape
   earned: boolean
   progress: string
 }
@@ -80,6 +86,7 @@ export const BADGE_RULES: BadgeRule[] = [
     name: 'Pattern Mastery',
     description: '5 solo solves in a row in any single pattern',
     iconKind: 'master-ball',
+    shape: 'diamond',
     evaluate: (ctx) => ({
       earned: ctx.bestPatternSoloStreak.streak >= 5,
       progress:
@@ -93,6 +100,7 @@ export const BADGE_RULES: BadgeRule[] = [
     name: 'Sharp Recall',
     description: '10 reviews rated Good or Easy',
     iconKind: 'poke-ball',
+    shape: 'hex',
     evaluate: (ctx) => ({
       earned: ctx.goodOrEasyCount >= 10,
       progress: `${Math.min(ctx.goodOrEasyCount, 10)}/10`,
@@ -103,6 +111,7 @@ export const BADGE_RULES: BadgeRule[] = [
     name: 'Click Craftsman',
     description: '5 insights rated specific by the AI Click Critic',
     iconKind: 'rare-candy',
+    shape: 'round',
     evaluate: (ctx) => ({
       earned: ctx.specificClickCount >= 5,
       progress: `${Math.min(ctx.specificClickCount, 5)}/5`,
@@ -113,6 +122,7 @@ export const BADGE_RULES: BadgeRule[] = [
     name: 'Shiny Redemption',
     description: 'Re-solve a previously failed problem solo',
     iconKind: 'rare-candy',
+    shape: 'diamond',
     evaluate: (ctx) => ({
       earned: ctx.redemptionProblemIds.size >= 1,
       progress: `${ctx.redemptionProblemIds.size} redeemed`,
@@ -123,6 +133,7 @@ export const BADGE_RULES: BadgeRule[] = [
     name: 'Weekly Catcher',
     description: `Complete ${GAME_CONFIG.weeklyReviewTarget} reviews in a week`,
     iconKind: 'poke-ball',
+    shape: 'hex',
     evaluate: (ctx) => ({
       earned: ctx.weeklyReviewsCount >= GAME_CONFIG.weeklyReviewTarget,
       progress: `${Math.min(ctx.weeklyReviewsCount, GAME_CONFIG.weeklyReviewTarget)}/${GAME_CONFIG.weeklyReviewTarget}`,
@@ -133,9 +144,32 @@ export const BADGE_RULES: BadgeRule[] = [
     name: 'Final Evolution',
     description: `Reach Mastery ${GAME_CONFIG.mastery.stageThresholds.stage3}+ to unlock Stage 3`,
     iconKind: 'master-ball',
+    shape: 'round',
     evaluate: (ctx) => ({
       earned: ctx.masteryScore >= GAME_CONFIG.mastery.stageThresholds.stage3,
       progress: `${ctx.masteryScore}/${GAME_CONFIG.mastery.stageThresholds.stage3}`,
+    }),
+  },
+  {
+    id: 'stuck-observer',
+    name: 'Bug Tracker',
+    description: 'Timestamp 5 stuck moments with reflection notes',
+    iconKind: 'poke-ball',
+    shape: 'diamond',
+    evaluate: (ctx) => ({
+      earned: ctx.stuckNotesCount >= 5,
+      progress: `${Math.min(ctx.stuckNotesCount, 5)}/5`,
+    }),
+  },
+  {
+    id: 'pattern-polymath',
+    name: 'Dex Explorer',
+    description: 'Practice across 5 distinct algorithmic patterns',
+    iconKind: 'rare-candy',
+    shape: 'hex',
+    evaluate: (ctx) => ({
+      earned: ctx.uniquePatternsCount >= 5,
+      progress: `${Math.min(ctx.uniquePatternsCount, 5)}/5`,
     }),
   },
 ]
@@ -253,6 +287,7 @@ export function computeReviewXpDelta(rating: ReviewRating): number {
 }
 
 export interface ComputedTrainerProgress {
+  trainerIdNo: string
   masteryScore: number
   soloRate: number
   reviewSuccessRate: number
@@ -330,6 +365,11 @@ export function computeTrainerProgress(input: GameProgressInput): ComputedTraine
     redemptionProblemIds,
     specificClickCount,
     bestPatternSoloStreak,
+    stuckNotesCount: attempts.reduce(
+      (sum, a) => sum + a.stuck_events.filter((s) => s.note.trim().length > 0).length,
+      0
+    ),
+    uniquePatternsCount: new Set(attempts.flatMap((a) => a.patterns.map((p) => p.toLowerCase()))).size,
   }
 
   const badges: BadgeStatus[] = BADGE_RULES.map((rule) => {
@@ -339,12 +379,17 @@ export function computeTrainerProgress(input: GameProgressInput): ComputedTraine
       name: rule.name,
       description: rule.description,
       iconKind: rule.iconKind,
+      shape: rule.shape,
       earned: res.earned,
       progress: res.progress,
     }
   })
 
+  const seed = Math.imul((attempts[0]?.id ?? 42) + 137, 2654435761) >>> 0
+  const trainerIdNo = String(seed % 100000).padStart(5, '0')
+
   return {
+    trainerIdNo,
     masteryScore,
     soloRate,
     reviewSuccessRate,

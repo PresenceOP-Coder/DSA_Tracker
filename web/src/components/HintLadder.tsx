@@ -17,6 +17,7 @@ interface HintLadderProps {
   hints: HintResponse[]
   theme?: Theme
   effects?: EffectsLevel
+  embedded?: boolean
   refreshToken?: number
   onHintReceived: (hint: HintResponse) => void
 }
@@ -80,6 +81,7 @@ export function HintLadder({
   hints,
   theme = 'light',
   effects = 'full',
+  embedded = false,
   refreshToken,
   onHintReceived,
 }: HintLadderProps) {
@@ -120,22 +122,25 @@ export function HintLadder({
     }
   }
 
-  return (
-    <section className="hint-card game-panel has-folder-tab" aria-label="Hint ladder">
-      <span className="folder-tab" aria-hidden="true">
-        HINT LADDER
-      </span>
+  const inner = (
+    <>
       <div className="hint-head">
         <button type="button" className="hint-toggle" onClick={() => setOpen((o) => !o)}>
           <HelpCircle size={15} />
           <span>Hint ladder</span>
           <span
-            className="hint-pip-row"
+            className="hint-led-bank"
             aria-label={`Level ${hints.length} of 3 hints used`}
             title={`Level ${hints.length} / 3 hints used`}
           >
             {[1, 2, 3].map((lvl) => (
-              <HintPip key={lvl} filled={lvl <= hints.length} theme={theme} />
+              <span
+                key={lvl}
+                className={`hint-led-light ${lvl <= hints.length ? 'is-lit' : ''}`}
+                title={`Hint L${lvl}: ${LEVEL_NAMES[lvl - 1]}`}
+              >
+                <HintPip filled={lvl <= hints.length} theme={theme} />
+              </span>
             ))}
           </span>
           {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
@@ -185,6 +190,23 @@ export function HintLadder({
           )}
         </div>
       )}
+    </>
+  )
+
+  if (embedded) {
+    return (
+      <div className="pokedex-hint-sub" aria-label="Hint ladder">
+        {inner}
+      </div>
+    )
+  }
+
+  return (
+    <section className="hint-card game-panel has-folder-tab" aria-label="Hint ladder">
+      <span className="folder-tab" aria-hidden="true">
+        HINT LADDER
+      </span>
+      {inner}
     </section>
   )
 }

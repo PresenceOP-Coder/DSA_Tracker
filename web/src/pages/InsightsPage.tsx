@@ -11,13 +11,19 @@ import {
   Target,
 } from 'lucide-react'
 import { generateReport, getAISettings, getInsights, getLatestReport } from '../api'
-import { EmptyStateMascot } from '../components/Mascots'
 import { BattleDialogue, type DialoguePart } from '../components/BattleDialogue'
 import { HPBar } from '../components/HPBar'
+import { EmptyStateMascot } from '../components/Mascots'
 import { OutcomeBadge } from '../components/OutcomeBadge'
+import { PageHeroBanner } from '../components/PageHeroBanner'
 import { PokeDivider } from '../components/PokeDivider'
 import { TrainerCard } from '../components/TrainerCard'
-import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
+import {
+  MistakeTypeChip,
+  PatternTypeChip,
+  TYPE_PALETTE,
+  mistakeToType,
+} from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
 import { prefersReducedMotion, type EffectsLevel } from '../theme/effects'
 import type { ComputedTrainerProgress } from '../theme/gameConfig'
@@ -193,536 +199,558 @@ export function InsightsPage({
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">{flavorText ? 'Trainer card' : 'Insights'}</h1>
-          <p className="page-subtitle">{copy.insightsSubtitle}</p>
-        </div>
-      </div>
+      <PageHeroBanner
+        title={flavorText ? 'Trainer card' : 'Insights'}
+        subtitle={copy.insightsSubtitle}
+        theme={theme}
+        stage={trainerProgress?.stage ?? 3}
+      />
 
       {trainerProgress && (
-        <div style={{ marginBottom: 16 }}>
+        <div style={{ marginTop: 22, marginBottom: 18 }}>
           <TrainerCard progress={trainerProgress} theme={theme} effects={effects} />
         </div>
       )}
 
       {summary.total_attempts === 0 ? (
-        <div className="empty-state empty-state-with-mascot">
-          <EmptyStateMascot theme={theme} stage={trainerProgress?.stage} effects={effects} />
-          <p style={{ margin: 0 }}>{copy.insightsEmpty}</p>
-        </div>
+        <EmptyStateMascot
+          theme={theme}
+          stage={trainerProgress?.stage}
+          effects={effects}
+          heading={flavorText ? 'Trainer Card Ready' : 'No insights yet'}
+          message={copy.insightsEmpty}
+        />
       ) : (
         <div className="insights-stack">
-          <PokeDivider label="AI Coaching" />
+          <PokeDivider label="Trainer Metrics & Analysis" />
 
-          {/* AI Aggregate Report & Targeted Practice */}
-          <section
-            className="insight-panel ai-report-panel game-panel has-folder-tab"
-            aria-label="AI weekly aggregate report"
-          >
-            <span className="folder-tab" aria-hidden="true">
-              ROTOM REPORT
-            </span>
-            <div className="ai-panel-head">
-              <div className="panel-head" style={{ marginBottom: 0 }}>
-                <Bot size={16} />
-                <h2>AI Coaching Report &amp; Targeted Practice</h2>
-              </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={generating || aiEnabled === false}
-                onClick={() => void handleGenerateReport()}
-                title={
-                  aiEnabled === false
-                    ? 'Set ANTHROPIC_API_KEY to generate AI reports'
-                    : 'Generate a fresh report from current SQL stats'
-                }
-              >
-                <RefreshCw size={13} className={generating ? 'spin' : ''} />
-                {generating ? 'Generating...' : aiReport ? 'Regenerate report' : 'Generate report'}
-              </button>
-            </div>
+          <div className="asym-layout insights-asym">
+            <div className="asym-main">
+              {/* KPI Summary Grid */}
+              <section className="kpi-grid" aria-label="Summary metrics">
+                <div
+                  className={`kpi-card stagger-enter ${effects === 'full' ? 'tilt-card' : ''}`}
+                  style={{ '--stagger': 1 } as CSSProperties}
+                  {...tilt}
+                >
+                  <span className="kpi-label">Attempts logged</span>
+                  <span className="kpi-value">{animAttempts}</span>
+                  <span className="kpi-sub">across {summary.total_problems} unique problems</span>
+                </div>
 
-            {reportErr && <div className="banner banner-error">{reportErr}</div>}
+                <div className="kpi-card">
+                  <span className="kpi-label">Solo solve rate</span>
+                  <span className="kpi-value">{animSoloPct}%</span>
+                  <div className="outcome-split-bar" title="Solo / Hint / Solution / Gave up">
+                    <span
+                      className="split-seg split-solo"
+                      style={{ width: `${(summary.solo_count / summary.total_attempts) * 100}%` }}
+                    />
+                    <span
+                      className="split-seg split-hint"
+                      style={{ width: `${(summary.hint_count / summary.total_attempts) * 100}%` }}
+                    />
+                    <span
+                      className="split-seg split-sol"
+                      style={{
+                        width: `${(summary.saw_solution_count / summary.total_attempts) * 100}%`,
+                      }}
+                    />
+                    <span
+                      className="split-seg split-gave"
+                      style={{ width: `${(summary.gave_up_count / summary.total_attempts) * 100}%` }}
+                    />
+                  </div>
+                  <span className="kpi-sub">
+                    {summary.solo_count} solo · {summary.hint_count} hint ·{' '}
+                    {summary.saw_solution_count} sol · {summary.gave_up_count} gave up
+                  </span>
+                </div>
 
-            {!aiReport ? (
-              <p className="muted-sm" style={{ margin: '8px 0 0' }}>
-                {aiEnabled === false
-                  ? 'Add your Anthropic, OpenAI, or Gemini API key via the AI Key button in the top bar to generate AI coaching reports.'
-                  : 'No aggregate report generated yet. Click "Generate report" to analyze your last 40 attempts.'}
-              </p>
-            ) : (
-              <div className="ai-report-body">
-                <BattleDialogue
-                  effects={effects}
-                  messages={((): DialoguePart[] => {
-                    const parts: DialoguePart[] = [
-                      {
-                        speaker: 'Rotom Coach',
-                        label: 'Weekly Summary',
-                        text: aiReport.result.summary,
-                      },
-                    ]
-                    for (const wp of aiReport.result.weak_patterns.slice(0, 3)) {
-                      parts.push({
-                        speaker: 'Rotom Coach',
-                        label: `Focus · ${wp.pattern}`,
-                        text: wp.diagnosis,
-                      })
-                    }
-                    return parts
-                  })()}
-                />
+                <div className="kpi-card">
+                  <span className="kpi-label">Avg solve duration</span>
+                  <span className="kpi-value">
+                    {summary.avg_duration_sec !== null ? formatDuration(animAvgDur) : '—'}
+                  </span>
+                  <span className="kpi-sub">across timed attempts</span>
+                </div>
 
-                {aiReport.result.practice_recommendations.length > 0 && (
-                  <div className="practice-block">
-                    <span className="detail-section-label">
-                      <Compass size={12} /> Targeted practice suggestions
-                    </span>
-                    <div className="practice-grid">
-                      {aiReport.result.practice_recommendations.map((rec, idx) => (
-                        <div key={idx} className="practice-card">
-                          <strong className="practice-focus">{rec.focus_area}</strong>
-                          <p className="practice-action">{rec.action}</p>
-                          <span className="muted-sm">Goal: {rec.goal}</span>
+                <div className="kpi-card">
+                  <span className="kpi-label">Time to first stuck</span>
+                  <span className="kpi-value">
+                    {summary.avg_first_stuck_sec !== null ? formatDuration(animFirstStuck) : '—'}
+                  </span>
+                  <span className="kpi-sub">
+                    {summary.avg_duration_when_stuck_sec !== null
+                      ? `vs ${formatDuration(Math.round(summary.avg_duration_when_stuck_sec))} avg total when stuck`
+                      : 'no stuck timestamps yet'}
+                  </span>
+                </div>
+              </section>
+
+              {/* Mistake Frequency + Same Mistake Clusters */}
+              <div className="insights-two-col">
+                <section className="insight-panel game-panel has-folder-tab">
+                  <span className="folder-tab" aria-hidden="true">
+                    MISTAKES
+                  </span>
+                  <div className="panel-head">
+                    <BarChart3 size={16} />
+                    <h2>Mistake types by frequency</h2>
+                  </div>
+
+                  {report.mistakes.length === 0 ? (
+                    <p className="muted">No mistake types recorded yet.</p>
+                  ) : (
+                    <div className="bar-list">
+                      {report.mistakes.map((m, idx) => {
+                        const mType = mistakeToType(m.mistake_type)
+                        const mColor = TYPE_PALETTE[mType].bg
+                        return (
+                          <div key={m.mistake_type} className="bar-row">
+                            <div className="bar-row-top">
+                              <MistakeTypeChip mistakeType={m.mistake_type} size="sm" />
+                              <span className="bar-val">
+                                {m.count} ({Math.round(m.percentage)}%)
+                              </span>
+                            </div>
+                            <div className="bar-track">
+                              <div
+                                className={`bar-fill bar-fill-typed ${animate ? 'bar-fill-grow' : ''}`}
+                                style={
+                                  {
+                                    width: `${(m.count / maxMistakeCount) * 100}%`,
+                                    backgroundColor: mColor,
+                                    '--bar-idx': idx,
+                                  } as CSSProperties
+                                }
+                              />
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+
+                  {monthlyEntries.length > 0 && (
+                    <div className="monthly-block">
+                      <span className="detail-section-label">By month</span>
+                      <div className="monthly-list">
+                        {monthlyEntries.map(([month, items]) => (
+                          <div key={month} className="monthly-row">
+                            <span className="monthly-ym">{month}</span>
+                            <div className="monthly-tags">
+                              {items.map((it) => (
+                                <span key={`${month}-${it.mistake_type}`} className="chip chip-sm">
+                                  {it.mistake_type} · <strong>{it.count}</strong>
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                <section className="insight-panel game-panel has-folder-tab">
+                  <span className="folder-tab" aria-hidden="true">
+                    {theme === 'dark' ? 'STILL HAUNTING' : 'MIND ECHOES'}
+                  </span>
+                  <div className="panel-head">
+                    <Repeat size={16} />
+                    <h2>{copy.sameMistakeTitle}</h2>
+                  </div>
+
+                  {report.same_mistake_again.length === 0 ? (
+                    <p className="muted">{copy.sameMistakeEmpty}</p>
+                  ) : (
+                    <div className="cluster-list">
+                      {report.same_mistake_again.map((c, idx) => (
+                        <div
+                          key={`${c.pattern}-${c.mistake_type}`}
+                          className={`cluster-card ${
+                            theme === 'dark' && effects === 'full' ? 'cluster-card-float' : ''
+                          }`}
+                          style={{ '--cluster-idx': idx } as CSSProperties}
+                        >
+                          <div className="cluster-top">
+                            <div className="cluster-tags">
+                              <PatternTypeChip pattern={c.pattern} size="sm" />
+                              <MistakeTypeChip mistakeType={c.mistake_type} size="sm" />
+                            </div>
+                            <span className="cluster-count">{c.count}×</span>
+                          </div>
+                          <ul className="cluster-examples">
+                            {c.examples.map((ex) => (
+                              <li key={ex.attempt_id}>
+                                <strong>{ex.problem_title}:</strong> {ex.click}
+                              </li>
+                            ))}
+                          </ul>
                         </div>
                       ))}
                     </div>
-                  </div>
-                )}
-
-                {aiReport.result.top_recurring_mistakes.length > 0 && (
-                  <div className="report-sub-grid">
-                    <div>
-                      <span className="detail-section-label">Top recurring mistakes</span>
-                      <ul className="report-list">
-                        {aiReport.result.top_recurring_mistakes.map((rm, idx) => (
-                          <li key={idx}>
-                            <strong>{rm.mistake_type}:</strong> {rm.explanation}
-                            {rm.example_attempts?.length > 0 && (
-                              <span className="muted-sm">
-                                {' '}
-                                ({rm.example_attempts.map((e) => e.title).join(', ')})
-                              </span>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    {aiReport.result.weak_patterns.length > 0 && (
-                      <div>
-                        <span className="detail-section-label">Weak pattern diagnoses</span>
-                        <ul className="report-list">
-                          {aiReport.result.weak_patterns.map((wp, idx) => (
-                            <li key={idx}>
-                              <strong>{wp.pattern}:</strong> {wp.diagnosis}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <span className="muted-sm">
-                  Generated {new Date(aiReport.created_at).toLocaleString()} · Model:{' '}
-                  {aiReport.model || 'claude'}
-                </span>
-              </div>
-            )}
-          </section>
-
-          {/* KPI Summary Grid */}
-          <section className="kpi-grid" aria-label="Summary metrics">
-            <div
-              className={`kpi-card stagger-enter ${effects === 'full' ? 'tilt-card' : ''}`}
-              style={{ '--stagger': 1 } as CSSProperties}
-              {...tilt}
-            >
-              <span className="kpi-label">Attempts logged</span>
-              <span className="kpi-value">{animAttempts}</span>
-              <span className="kpi-sub">across {summary.total_problems} unique problems</span>
-            </div>
-
-            <div className="kpi-card">
-              <span className="kpi-label">Solo solve rate</span>
-              <span className="kpi-value">{animSoloPct}%</span>
-              <div className="outcome-split-bar" title="Solo / Hint / Solution / Gave up">
-                <span
-                  className="split-seg split-solo"
-                  style={{ width: `${(summary.solo_count / summary.total_attempts) * 100}%` }}
-                />
-                <span
-                  className="split-seg split-hint"
-                  style={{ width: `${(summary.hint_count / summary.total_attempts) * 100}%` }}
-                />
-                <span
-                  className="split-seg split-sol"
-                  style={{
-                    width: `${(summary.saw_solution_count / summary.total_attempts) * 100}%`,
-                  }}
-                />
-                <span
-                  className="split-seg split-gave"
-                  style={{ width: `${(summary.gave_up_count / summary.total_attempts) * 100}%` }}
-                />
-              </div>
-              <span className="kpi-sub">
-                {summary.solo_count} solo · {summary.hint_count} hint · {summary.saw_solution_count}{' '}
-                sol · {summary.gave_up_count} gave up
-              </span>
-            </div>
-
-            <div className="kpi-card">
-              <span className="kpi-label">Avg solve duration</span>
-              <span className="kpi-value">
-                {summary.avg_duration_sec !== null ? formatDuration(animAvgDur) : '—'}
-              </span>
-              <span className="kpi-sub">across timed attempts</span>
-            </div>
-
-            <div className="kpi-card">
-              <span className="kpi-label">Time to first stuck</span>
-              <span className="kpi-value">
-                {summary.avg_first_stuck_sec !== null ? formatDuration(animFirstStuck) : '—'}
-              </span>
-              <span className="kpi-sub">
-                {summary.avg_duration_when_stuck_sec !== null
-                  ? `vs ${formatDuration(Math.round(summary.avg_duration_when_stuck_sec))} avg total when stuck`
-                  : 'no stuck timestamps yet'}
-              </span>
-            </div>
-          </section>
-
-          <PokeDivider label="Mistake analysis" />
-
-          {/* Mistakes + Same mistake again */}
-          <div className="insights-two-col">
-            <section className="insight-panel game-panel has-folder-tab">
-              <span className="folder-tab" aria-hidden="true">
-                MISTAKES
-              </span>
-              <div className="panel-head">
-                <BarChart3 size={16} />
-                <h2>Mistake types by frequency</h2>
+                  )}
+                </section>
               </div>
 
-              {report.mistakes.length === 0 ? (
-                <p className="muted">No mistake types recorded yet.</p>
-              ) : (
-                <div className="bar-list">
-                  {report.mistakes.map((m, idx) => (
-                    <div key={m.mistake_type} className="bar-row">
-                      <div className="bar-row-top">
-                        <MistakeTypeChip mistakeType={m.mistake_type} size="sm" />
-                        <span className="bar-val">
-                          {m.count} ({Math.round(m.percentage)}%)
-                        </span>
-                      </div>
-                      <div className="bar-track">
-                        <div
-                          className={`bar-fill ${animate ? 'bar-fill-grow' : ''}`}
-                          style={
-                            {
-                              width: `${(m.count / maxMistakeCount) * 100}%`,
-                              '--bar-idx': idx,
-                            } as CSSProperties
-                          }
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {monthlyEntries.length > 0 && (
-                <div className="monthly-block">
-                  <span className="detail-section-label">By month</span>
-                  <div className="monthly-list">
-                    {monthlyEntries.map(([month, items]) => (
-                      <div key={month} className="monthly-row">
-                        <span className="monthly-ym">{month}</span>
-                        <div className="monthly-tags">
-                          {items.map((it) => (
-                            <span key={`${month}-${it.mistake_type}`} className="chip chip-sm">
-                              {it.mistake_type} · <strong>{it.count}</strong>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </section>
-
-            <section className="insight-panel game-panel has-folder-tab">
-              <span className="folder-tab" aria-hidden="true">
-                STILL HAUNTING
-              </span>
-              <div className="panel-head">
-                <Repeat size={16} />
-                <h2>{copy.sameMistakeTitle}</h2>
-              </div>
-
-              {report.same_mistake_again.length === 0 ? (
-                <p className="muted">{copy.sameMistakeEmpty}</p>
-              ) : (
-                <div className="cluster-list">
-                  {report.same_mistake_again.map((c, idx) => (
-                    <div
-                      key={`${c.pattern}-${c.mistake_type}`}
-                      className={`cluster-card ${
-                        theme === 'dark' && effects === 'full' ? 'cluster-card-float' : ''
-                      }`}
-                      style={{ '--cluster-idx': idx } as CSSProperties}
-                    >
-                      <div className="cluster-top">
-                        <div className="cluster-tags">
-                          <PatternTypeChip pattern={c.pattern} size="sm" />
-                          <MistakeTypeChip mistakeType={c.mistake_type} size="sm" />
-                        </div>
-                        <span className="cluster-count">{c.count}×</span>
-                      </div>
-                      <ul className="cluster-examples">
-                        {c.examples.map((ex) => (
-                          <li key={ex.attempt_id}>
-                            <strong>{ex.problem_title}:</strong> {ex.click}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          </div>
-
-          {/* Party Bar (Strongest 6 patterns + Needs training) */}
-          {report.patterns.length > 0 && (() => {
-            const sortedStrongest = [...report.patterns].sort(
-              (a, b) => b.solo_rate - a.solo_rate || b.total - a.total
-            )
-            const partySix = sortedStrongest.slice(0, 6)
-            const needsTraining = [...report.patterns]
-              .filter((p) => p.solo_rate < 0.5)
-              .sort((a, b) => a.solo_rate - b.solo_rate)
-              .slice(0, 4)
-
-            return (
-              <section className="insight-panel game-panel has-folder-tab" aria-label="Pattern party">
+              {/* Weak Patterns Table */}
+              <section className="insight-panel game-panel has-folder-tab">
                 <span className="folder-tab" aria-hidden="true">
-                  PATTERN PARTY
+                  WEAK PATTERNS
                 </span>
                 <div className="panel-head">
                   <Target size={16} />
-                  <h2>Pattern party (strongest 6)</h2>
-                </div>
-                <div className="party-grid">
-                  {partySix.map((pat, patIdx) => {
-                    const dex = getPatternAnimatedDex(pat.pattern)
-                    const useAnimated = effects !== 'off' && patIdx < 5
-                    const spriteUrl = !useAnimated
-                      ? dex <= 150
-                        ? getPokedexArtwork(dex)
-                        : getCoreArtwork(dex)
-                      : getAnimatedSprite(dex)
-                    const soloPct = Math.round(pat.solo_rate * 100)
-                    return (
-                      <div key={pat.pattern} className="party-slot">
-                        <img
-                          src={spriteUrl}
-                          width={44}
-                          height={44}
-                          loading="lazy"
-                          alt={`${pat.pattern} companion sprite`}
-                          className={`${useAnimated ? 'pixel-sprite' : ''} party-sprite`}
-                        />
-                        <div className="party-slot-info">
-                          <span className="party-slot-name" title={pat.pattern}>
-                            {pat.pattern}
-                          </span>
-                          <HPBar value={soloPct} effects={effects} size="sm" />
-                          <span className="muted-sm">{pat.total} attempts</span>
-                        </div>
-                      </div>
-                    )
-                  })}
+                  <h2>Pattern breakdown (weakest first)</h2>
                 </div>
 
-                {needsTraining.length > 0 && (
-                  <div className="needs-training-row">
-                    <span className="detail-section-label">Needs training</span>
-                    <div className="detail-chips">
-                      {needsTraining.map((nt) => (
-                        <span key={nt.pattern} className="training-chip">
-                          <PatternTypeChip pattern={nt.pattern} size="sm" />
-                          <span className="td-mono">{pct(nt.solo_rate)}</span>
-                        </span>
-                      ))}
-                    </div>
+                {report.patterns.length === 0 ? (
+                  <p className="muted">
+                    Tag attempts with patterns to compare solve rates and durations.
+                  </p>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="insights-table">
+                      <thead>
+                        <tr>
+                          <th>Pattern</th>
+                          <th>Attempts</th>
+                          <th>Solo HP</th>
+                          <th>Outcome mix</th>
+                          <th>Avg time</th>
+                          <th>Review fail rate</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {report.patterns.map((p) => (
+                          <tr key={p.pattern}>
+                            <td className="td-strong">
+                              <PatternTypeChip pattern={p.pattern} size="sm" />
+                            </td>
+                            <td className="td-mono">{p.total}</td>
+                            <td style={{ minWidth: 150 }}>
+                              <HPBar
+                                value={Math.round(p.solo_rate * 100)}
+                                effects={effects}
+                                size="sm"
+                              />
+                            </td>
+                            <td>
+                              <div className="mini-split-bar" title="Solo / Hint / Solution / Gave up">
+                                <span
+                                  className="split-seg split-solo"
+                                  style={{ width: `${(p.solo_count / p.total) * 100}%` }}
+                                />
+                                <span
+                                  className="split-seg split-hint"
+                                  style={{ width: `${(p.hint_count / p.total) * 100}%` }}
+                                />
+                                <span
+                                  className="split-seg split-sol"
+                                  style={{ width: `${(p.saw_solution_count / p.total) * 100}%` }}
+                                />
+                                <span
+                                  className="split-seg split-gave"
+                                  style={{ width: `${(p.gave_up_count / p.total) * 100}%` }}
+                                />
+                              </div>
+                            </td>
+                            <td className="td-mono">
+                              {p.avg_duration_sec !== null ? (
+                                <span className="inline-icon-text">
+                                  <Clock size={12} /> {formatDuration(Math.round(p.avg_duration_sec))}
+                                </span>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                            <td className="td-mono">
+                              {p.review_total > 0
+                                ? `${pct(p.review_fail_rate)} (${p.review_fail_count}/${p.review_total})`
+                                : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 )}
               </section>
-            )
-          })()}
 
-          {/* Weak Patterns Table */}
-          <section className="insight-panel game-panel has-folder-tab">
-            <span className="folder-tab" aria-hidden="true">
-              WEAK PATTERNS
-            </span>
-            <div className="panel-head">
-              <Target size={16} />
-              <h2>Pattern breakdown (weakest first)</h2>
+              {/* Repeat Struggle Problems & Miscalibration */}
+              <div className="insights-two-col">
+                <section className="insight-panel game-panel has-folder-tab">
+                  <span className="folder-tab" aria-hidden="true">
+                    STRUGGLES
+                  </span>
+                  <div className="panel-head">
+                    <AlertTriangle size={16} />
+                    <h2>Repeatedly needed hints or solutions</h2>
+                  </div>
+
+                  {report.repeat_struggle_problems.length === 0 ? (
+                    <p className="muted">No problems with 2+ non-solo attempts yet.</p>
+                  ) : (
+                    <div className="struggle-list">
+                      {report.repeat_struggle_problems.map((sp) => (
+                        <div key={sp.problem_id} className="struggle-row">
+                          <div>
+                            <div className="struggle-title-row">
+                              <strong>{sp.title}</strong>
+                              {sp.url && (
+                                <a href={sp.url} target="_blank" rel="noreferrer" className="detail-url">
+                                  <ExternalLink size={12} />
+                                </a>
+                              )}
+                            </div>
+                            <div className="attempt-meta-inline">
+                              {sp.platform && <span className="meta-tag">{sp.platform}</span>}
+                              {sp.difficulty && (
+                                <span className={`meta-tag diff-${sp.difficulty.toLowerCase()}`}>
+                                  {sp.difficulty}
+                                </span>
+                              )}
+                              {sp.latest_mistake && (
+                                <MistakeTypeChip mistakeType={sp.latest_mistake} size="sm" />
+                              )}
+                            </div>
+                          </div>
+                          <span className="td-mono muted-sm">
+                            {sp.non_solo_attempts}/{sp.total_attempts} non-solo
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section className="insight-panel game-panel has-folder-tab">
+                  <span className="folder-tab" aria-hidden="true">
+                    CALIBRATION
+                  </span>
+                  <div className="panel-head">
+                    <AlertTriangle size={16} />
+                    <h2>Confidence miscalibration</h2>
+                  </div>
+
+                  {report.miscalibrated.length === 0 ? (
+                    <p className="muted">
+                      No attempts where confidence was 4–5 but outcome was saw solution or gave up.
+                    </p>
+                  ) : (
+                    <div className="struggle-list">
+                      {report.miscalibrated.map((mc) => (
+                        <div key={mc.attempt_id} className="cluster-card">
+                          <div className="cluster-top">
+                            <strong>{mc.problem_title}</strong>
+                            <div className="attempt-meta-inline">
+                              <span className="meta-tag">Conf {mc.confidence}/5</span>
+                              <OutcomeBadge outcome={mc.outcome} flavorText={flavorText} />
+                            </div>
+                          </div>
+                          <p className="miscal-click">{mc.click}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
             </div>
 
-            {report.patterns.length === 0 ? (
-              <p className="muted">Tag attempts with patterns to compare solve rates and durations.</p>
-            ) : (
-              <div className="table-wrap">
-                <table className="insights-table">
-                  <thead>
-                    <tr>
-                      <th>Pattern</th>
-                      <th>Attempts</th>
-                      <th>Solo HP</th>
-                      <th>Outcome mix</th>
-                      <th>Avg time</th>
-                      <th>Review fail rate</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {report.patterns.map((p) => (
-                      <tr key={p.pattern}>
-                        <td className="td-strong">
-                          <PatternTypeChip pattern={p.pattern} size="sm" />
-                        </td>
-                        <td className="td-mono">{p.total}</td>
-                        <td style={{ minWidth: 150 }}>
-                          <HPBar value={Math.round(p.solo_rate * 100)} effects={effects} size="sm" />
-                        </td>
-                        <td>
-                          <div className="mini-split-bar" title="Solo / Hint / Solution / Gave up">
-                            <span
-                              className="split-seg split-solo"
-                              style={{ width: `${(p.solo_count / p.total) * 100}%` }}
+            <aside className="asym-side sticky-col insights-side" aria-label="AI Coach and Pattern Party">
+              {/* Rotom AI Aggregate Report */}
+              <section
+                className="insight-panel ai-report-panel game-panel has-folder-tab"
+                aria-label="AI weekly aggregate report"
+              >
+                <span className="folder-tab" aria-hidden="true">
+                  ROTOM REPORT
+                </span>
+                <div className="ai-panel-head">
+                  <div className="panel-head" style={{ marginBottom: 0 }}>
+                    <Bot size={16} />
+                    <h2>Rotom AI Coach</h2>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={generating || aiEnabled === false}
+                    onClick={() => void handleGenerateReport()}
+                    title={
+                      aiEnabled === false
+                        ? 'Set ANTHROPIC_API_KEY to generate AI reports'
+                        : 'Generate a fresh report from current SQL stats'
+                    }
+                  >
+                    <RefreshCw size={13} className={generating ? 'spin' : ''} />
+                    {generating ? 'Generating...' : aiReport ? 'Regenerate' : 'Generate report'}
+                  </button>
+                </div>
+
+                {reportErr && <div className="banner banner-error">{reportErr}</div>}
+
+                {!aiReport ? (
+                  <BattleDialogue
+                    effects={effects}
+                    messages={[
+                      {
+                        speaker: 'Rotom Coach',
+                        label: aiEnabled === false ? 'Key Needed' : 'Ready',
+                        text:
+                          aiEnabled === false
+                            ? 'Add your Anthropic, OpenAI, or Gemini API key via AI Key in the top bar to unlock weekly coaching reports.'
+                            : 'Bzzzt! Click Generate report to scan your last 40 attempts for weak patterns and practice targets.',
+                      },
+                    ]}
+                  />
+                ) : (
+                  <div className="ai-report-body">
+                    <BattleDialogue
+                      effects={effects}
+                      messages={((): DialoguePart[] => {
+                        const parts: DialoguePart[] = [
+                          {
+                            speaker: 'Rotom Coach',
+                            label: 'Weekly Summary',
+                            text: aiReport.result.summary,
+                          },
+                        ]
+                        for (const wp of aiReport.result.weak_patterns.slice(0, 3)) {
+                          parts.push({
+                            speaker: 'Rotom Coach',
+                            label: `Focus · ${wp.pattern}`,
+                            text: wp.diagnosis,
+                          })
+                        }
+                        return parts
+                      })()}
+                    />
+
+                    {aiReport.result.practice_recommendations.length > 0 && (
+                      <div className="practice-block">
+                        <span className="detail-section-label">
+                          <Compass size={12} /> Targeted practice
+                        </span>
+                        <div className="practice-grid">
+                          {aiReport.result.practice_recommendations.map((rec, idx) => (
+                            <div key={idx} className="practice-card">
+                              <strong className="practice-focus">{rec.focus_area}</strong>
+                              <p className="practice-action">{rec.action}</p>
+                              <span className="muted-sm">Goal: {rec.goal}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {aiReport.result.top_recurring_mistakes.length > 0 && (
+                      <div className="report-sub-grid">
+                        <div>
+                          <span className="detail-section-label">Top recurring mistakes</span>
+                          <ul className="report-list">
+                            {aiReport.result.top_recurring_mistakes.map((rm, idx) => (
+                              <li key={idx}>
+                                <strong>{rm.mistake_type}:</strong> {rm.explanation}
+                                {rm.example_attempts?.length > 0 && (
+                                  <span className="muted-sm">
+                                    {' '}
+                                    ({rm.example_attempts.map((e) => e.title).join(', ')})
+                                  </span>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    )}
+
+                    <span className="muted-sm">
+                      Generated {new Date(aiReport.created_at).toLocaleString()} ·{' '}
+                      {aiReport.model || 'claude'}
+                    </span>
+                  </div>
+                )}
+              </section>
+
+              {/* Battle Party Bar (Strongest 6 + Needs training red HP bars) */}
+              {report.patterns.length > 0 && (() => {
+                const sortedStrongest = [...report.patterns].sort(
+                  (a, b) => b.solo_rate - a.solo_rate || b.total - a.total
+                )
+                const partySix = sortedStrongest.slice(0, 6)
+                const needsTraining = [...report.patterns]
+                  .filter((p) => p.solo_rate < 0.5)
+                  .sort((a, b) => a.solo_rate - b.solo_rate)
+                  .slice(0, 4)
+
+                return (
+                  <section className="insight-panel game-panel has-folder-tab" aria-label="Pattern party">
+                    <span className="folder-tab" aria-hidden="true">
+                      PARTY
+                    </span>
+                    <div className="panel-head">
+                      <Target size={16} />
+                      <h2>Pattern party (strongest {partySix.length})</h2>
+                    </div>
+                    <div className="party-grid party-grid-side">
+                      {partySix.map((pat, patIdx) => {
+                        const dex = getPatternAnimatedDex(pat.pattern)
+                        const useAnimated = effects !== 'off' && patIdx < 5
+                        const spriteUrl = !useAnimated
+                          ? dex <= 150
+                            ? getPokedexArtwork(dex)
+                            : getCoreArtwork(dex)
+                          : getAnimatedSprite(dex)
+                        const soloPct = Math.round(pat.solo_rate * 100)
+                        return (
+                          <div key={pat.pattern} className="party-slot">
+                            <img
+                              src={spriteUrl}
+                              width={42}
+                              height={42}
+                              loading="lazy"
+                              alt={`${pat.pattern} companion sprite`}
+                              className={`${useAnimated ? 'pixel-sprite' : ''} party-sprite`}
                             />
-                            <span
-                              className="split-seg split-hint"
-                              style={{ width: `${(p.hint_count / p.total) * 100}%` }}
-                            />
-                            <span
-                              className="split-seg split-sol"
-                              style={{ width: `${(p.saw_solution_count / p.total) * 100}%` }}
-                            />
-                            <span
-                              className="split-seg split-gave"
-                              style={{ width: `${(p.gave_up_count / p.total) * 100}%` }}
-                            />
+                            <div className="party-slot-info">
+                              <span className="party-slot-name" title={pat.pattern}>
+                                {pat.pattern}
+                              </span>
+                              <HPBar value={soloPct} effects={effects} size="sm" />
+                              <span className="muted-sm">{pat.total} attempts</span>
+                            </div>
                           </div>
-                        </td>
-                        <td className="td-mono">
-                          {p.avg_duration_sec !== null ? (
-                            <span className="inline-icon-text">
-                              <Clock size={12} /> {formatDuration(Math.round(p.avg_duration_sec))}
-                            </span>
-                          ) : (
-                            '—'
-                          )}
-                        </td>
-                        <td className="td-mono">
-                          {p.review_total > 0
-                            ? `${pct(p.review_fail_rate)} (${p.review_fail_count}/${p.review_total})`
-                            : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+                        )
+                      })}
+                    </div>
 
-          {/* Repeat Struggle Problems & Miscalibration */}
-          <div className="insights-two-col">
-            <section className="insight-panel game-panel has-folder-tab">
-              <span className="folder-tab" aria-hidden="true">
-                STRUGGLES
-              </span>
-              <div className="panel-head">
-                <AlertTriangle size={16} />
-                <h2>Repeatedly needed hints or solutions</h2>
-              </div>
-
-              {report.repeat_struggle_problems.length === 0 ? (
-                <p className="muted">No problems with 2+ non-solo attempts yet.</p>
-              ) : (
-                <div className="struggle-list">
-                  {report.repeat_struggle_problems.map((sp) => (
-                    <div key={sp.problem_id} className="struggle-row">
-                      <div>
-                        <div className="struggle-title-row">
-                          <strong>{sp.title}</strong>
-                          {sp.url && (
-                            <a href={sp.url} target="_blank" rel="noreferrer" className="detail-url">
-                              <ExternalLink size={12} />
-                            </a>
-                          )}
-                        </div>
-                        <div className="attempt-meta-inline">
-                          {sp.platform && <span className="meta-tag">{sp.platform}</span>}
-                          {sp.difficulty && (
-                            <span className={`meta-tag diff-${sp.difficulty.toLowerCase()}`}>
-                              {sp.difficulty}
-                            </span>
-                          )}
-                          {sp.latest_mistake && (
-                            <MistakeTypeChip mistakeType={sp.latest_mistake} size="sm" />
-                          )}
+                    {needsTraining.length > 0 && (
+                      <div className="needs-training-row">
+                        <span className="detail-section-label">Needs training</span>
+                        <div className="needs-training-bars">
+                          {needsTraining.map((nt) => (
+                            <div key={nt.pattern} className="training-hp-row">
+                              <div className="training-hp-top">
+                                <PatternTypeChip pattern={nt.pattern} size="sm" />
+                                <span className="td-mono">{pct(nt.solo_rate)} solo</span>
+                              </div>
+                              <HPBar
+                                value={Math.round(nt.solo_rate * 100)}
+                                tone="low"
+                                showPercent={false}
+                                effects={effects}
+                                size="sm"
+                              />
+                            </div>
+                          ))}
                         </div>
                       </div>
-                      <span className="td-mono muted-sm">
-                        {sp.non_solo_attempts}/{sp.total_attempts} non-solo
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            <section className="insight-panel game-panel has-folder-tab">
-              <span className="folder-tab" aria-hidden="true">
-                CALIBRATION
-              </span>
-              <div className="panel-head">
-                <AlertTriangle size={16} />
-                <h2>Confidence miscalibration</h2>
-              </div>
-
-              {report.miscalibrated.length === 0 ? (
-                <p className="muted">
-                  No attempts where confidence was 4–5 but outcome was saw solution or gave up.
-                </p>
-              ) : (
-                <div className="struggle-list">
-                  {report.miscalibrated.map((mc) => (
-                    <div key={mc.attempt_id} className="cluster-card">
-                      <div className="cluster-top">
-                        <strong>{mc.problem_title}</strong>
-                        <div className="attempt-meta-inline">
-                          <span className="meta-tag">Conf {mc.confidence}/5</span>
-                          <OutcomeBadge outcome={mc.outcome} flavorText={flavorText} />
-                        </div>
-                      </div>
-                      <p className="miscal-click">{mc.click}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
+                    )}
+                  </section>
+                )
+              })()}
+            </aside>
           </div>
         </div>
       )}

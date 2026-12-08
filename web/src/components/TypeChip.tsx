@@ -274,3 +274,33 @@ export function PatternTypeChip({
   const type = patternToType(pattern)
   return <TypeChip label={pattern} type={type} size={size} onRemove={onRemove} />
 }
+
+export function EnergySymbolChip({
+  type,
+  label,
+  size = 26,
+}: {
+  type: PokemonType
+  label?: string
+  size?: number
+}) {
+  const palette = TYPE_PALETTE[type]
+  const text = label ? `${label} (${palette.label} energy)` : `${palette.label} energy`
+  return (
+    <span
+      className="energy-symbol-chip"
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: palette.bg,
+        color: palette.fg,
+      }}
+      title={text}
+      aria-label={text}
+    >
+      <TypeGlyph type={type} />
+    </span>
+  )
+}
+
+export { TYPE_PALETTE }

@@ -13,6 +13,7 @@ interface TimerBarProps {
   theme?: Theme
   stage?: EvolutionStage
   effects?: EffectsLevel
+  embedded?: boolean
   onToggleRun: () => void
   onReset: () => void
   onSetElapsed: (sec: number) => void
@@ -27,6 +28,7 @@ export function TimerBar({
   theme = 'light',
   stage = 3,
   effects = 'full',
+  embedded = false,
   onToggleRun,
   onReset,
   onSetElapsed,
@@ -88,68 +90,84 @@ export function TimerBar({
     setEditingMinutes(false)
   }
 
-  return (
+  const statusLabel = startled
+    ? `${mascot.name} is startled!`
+    : stuckEvents.length > 0
+      ? `${mascot.name} flagged ${stuckEvents.length} stuck`
+      : isRunning
+        ? `${mascot.name} is tracking...`
+        : `${mascot.name} standing by`
+
+  const content = (
     <>
-      {vignetteFlash && <div className="stuck-vignette" aria-hidden="true" />}
-      <section
-        className={`timer-card game-panel has-folder-tab ${cardShake ? 'timer-card-shake' : ''}`}
-        aria-label="Problem timer"
-      >
-        <span className="folder-tab" aria-hidden="true">
-          SESSION TIMER
-        </span>
-        <div className="timer-row">
-          <div className="timer-left">
-            <div className={`timer-sprite-wrap ${startled ? 'is-startled' : isRunning && effects !== 'off' ? 'is-walking' : ''}`}>
-              <img
-                src={isRunning && effects !== 'off' ? mascot.animatedUrl : mascot.artworkUrl}
-                width={34}
-                height={34}
-                alt=""
-                aria-hidden="true"
-                className={isRunning && effects !== 'off' ? 'pixel-sprite' : ''}
-              />
-              {startled && (
-                <span className="timer-startle-bang" aria-hidden="true">
-                  !
-                </span>
-              )}
-            </div>
-            {editingMinutes ? (
-              <form
-                className="timer-edit-form"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  commitManualMinutes()
-                }}
-              >
-                <input
-                  type="number"
-                  min={0}
-                  step={0.5}
-                  className="timer-min-input"
-                  value={minInput}
-                  onChange={(e) => setMinInput(e.target.value)}
-                  onBlur={commitManualMinutes}
-                  placeholder="mins"
-                  autoFocus
-                />
-                <span className="muted-sm">min</span>
-              </form>
-            ) : (
-              <button
-                type="button"
-                className={`timer-clock lcd-screen ${isRunning ? 'is-running' : ''}`}
-                title="Click to set minutes manually"
-              onClick={() => {
-                setMinInput(elapsedSec > 0 ? String(Math.round((elapsedSec / 60) * 10) / 10) : '')
-                setEditingMinutes(true)
-              }}
-            >
-              {formatDuration(elapsedSec)}
-            </button>
+      <div className="pokedex-mascot-stage">
+        <div
+          className={`pokedex-mascot-wrap ${startled ? 'is-startled' : isRunning && effects !== 'off' ? 'is-walking' : ''}`}
+        >
+          <img
+            src={mascot.artworkUrl}
+            width={168}
+            height={168}
+            alt={mascot.name}
+            className="pokedex-mascot-art"
+          />
+          {isRunning && effects !== 'off' && (
+            <img
+              src={mascot.animatedUrl}
+              width={42}
+              height={42}
+              alt=""
+              aria-hidden="true"
+              className="pokedex-mascot-sprite pixel-sprite"
+            />
+          )}
+          {startled && (
+            <span className="timer-startle-bang" aria-hidden="true">
+              !
+            </span>
           )}
         </div>
+        <span className="pokedex-mascot-caption">{statusLabel}</span>
+      </div>
+
+      <div className="timer-lcd-block">
+        {editingMinutes ? (
+          <form
+            className="timer-edit-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              commitManualMinutes()
+            }}
+          >
+            <input
+              type="number"
+              min={0}
+              step={0.5}
+              className="timer-min-input"
+              value={minInput}
+              onChange={(e) => setMinInput(e.target.value)}
+              onBlur={commitManualMinutes}
+              placeholder="mins"
+              autoFocus
+            />
+            <span className="muted-sm">min</span>
+          </form>
+        ) : (
+          <button
+            type="button"
+            className={`timer-clock lcd-screen ${isRunning ? 'is-running' : ''}`}
+            title="Click to set minutes manually"
+            onClick={() => {
+              setMinInput(elapsedSec > 0 ? String(Math.round((elapsedSec / 60) * 10) / 10) : '')
+              setEditingMinutes(true)
+            }}
+          >
+            <span className="lcd-scanline-label" aria-hidden="true">
+              {isRunning ? 'REC ●' : 'TIME'}
+            </span>
+            <span>{formatDuration(elapsedSec)}</span>
+          </button>
+        )}
 
         <div className="timer-actions">
           <button
@@ -173,61 +191,126 @@ export function TimerBar({
 
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn btn-ghost btn-sm"
             onClick={onReset}
             disabled={elapsedSec === 0 && stuckEvents.length === 0 && !isRunning}
             title="Reset timer and stuck events"
+            aria-label="Reset timer"
           >
             <RotateCcw size={15} />
           </button>
         </div>
       </div>
+    </>
+  )
 
-      {capturingStuck && (
-        <form className="stuck-capture" onSubmit={handleSaveStuck}>
-          <span className="stuck-stamp">@ {formatDuration(stuckAtSec)}</span>
-          <input
-            ref={noteInputRef}
-            type="text"
-            className="input"
-            value={stuckNote}
-            onChange={(e) => setStuckNote(e.target.value)}
-            placeholder="One line on what you were thinking when you got stuck..."
-          />
-          <button type="submit" className="btn btn-primary btn-sm">
-            Log
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => setCapturingStuck(false)}
-          >
-            Cancel
-          </button>
-        </form>
+  return (
+    <>
+      {vignetteFlash && <div className="stuck-vignette" aria-hidden="true" />}
+      {embedded ? (
+        <div className={`pokedex-timer-inner ${cardShake ? 'timer-card-shake' : ''}`} aria-label="Problem timer">
+          {content}
+          {capturingStuck && (
+            <form className="stuck-capture" onSubmit={handleSaveStuck}>
+              <span className="stuck-stamp">@ {formatDuration(stuckAtSec)}</span>
+              <input
+                ref={noteInputRef}
+                type="text"
+                className="input"
+                value={stuckNote}
+                onChange={(e) => setStuckNote(e.target.value)}
+                placeholder="One line on what you were thinking when you got stuck..."
+              />
+              <button type="submit" className="btn btn-primary btn-sm">
+                Log
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setCapturingStuck(false)}
+              >
+                Cancel
+              </button>
+            </form>
+          )}
+
+          {stuckEvents.length > 0 && (
+            <ul className="stuck-list" aria-label="Stuck timeline">
+              {stuckEvents.map((ev, idx) => (
+                <li key={`${ev.at_sec}-${idx}`} className="stuck-item stuck-item-enter">
+                  <span className="stuck-stamp">{formatDuration(ev.at_sec)}</span>
+                  <span className="stuck-note">
+                    {ev.note || <em className="muted">No note recorded</em>}
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => onRemoveStuck(idx)}
+                    aria-label="Remove stuck event"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : (
+        <section
+          className={`timer-card game-panel has-folder-tab ${cardShake ? 'timer-card-shake' : ''}`}
+          aria-label="Problem timer"
+        >
+          <span className="folder-tab" aria-hidden="true">
+            SESSION TIMER
+          </span>
+          <div className="timer-row">{content}</div>
+
+          {capturingStuck && (
+            <form className="stuck-capture" onSubmit={handleSaveStuck}>
+              <span className="stuck-stamp">@ {formatDuration(stuckAtSec)}</span>
+              <input
+                ref={noteInputRef}
+                type="text"
+                className="input"
+                value={stuckNote}
+                onChange={(e) => setStuckNote(e.target.value)}
+                placeholder="One line on what you were thinking when you got stuck..."
+              />
+              <button type="submit" className="btn btn-primary btn-sm">
+                Log
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setCapturingStuck(false)}
+              >
+                Cancel
+              </button>
+            </form>
+          )}
+
+          {stuckEvents.length > 0 && (
+            <ul className="stuck-list" aria-label="Stuck timeline">
+              {stuckEvents.map((ev, idx) => (
+                <li key={`${ev.at_sec}-${idx}`} className="stuck-item stuck-item-enter">
+                  <span className="stuck-stamp">{formatDuration(ev.at_sec)}</span>
+                  <span className="stuck-note">
+                    {ev.note || <em className="muted">No note recorded</em>}
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => onRemoveStuck(idx)}
+                    aria-label="Remove stuck event"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
-
-        {stuckEvents.length > 0 && (
-          <ul className="stuck-list" aria-label="Stuck timeline">
-            {stuckEvents.map((ev, idx) => (
-              <li key={`${ev.at_sec}-${idx}`} className="stuck-item stuck-item-enter">
-                <span className="stuck-stamp">{formatDuration(ev.at_sec)}</span>
-                <span className="stuck-note">
-                  {ev.note || <em className="muted">No note recorded</em>}
-                </span>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => onRemoveStuck(idx)}
-                  aria-label="Remove stuck event"
-                >
-                  <Trash2 size={13} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </>
   )
 }

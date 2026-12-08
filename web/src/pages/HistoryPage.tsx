@@ -1,9 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import {
-  Clock,
   Edit3,
   ExternalLink,
-  Flag,
   Grid,
   History,
   List,
@@ -24,6 +22,8 @@ import { AnalysisPanel } from '../components/AnalysisPanel'
 import { CodeDiff } from '../components/CodeDiff'
 import { EmptyStateMascot, ThemeSpinner } from '../components/Mascots'
 import { OutcomeBadge } from '../components/OutcomeBadge'
+import { PageHeroBanner } from '../components/PageHeroBanner'
+import { PokeDivider } from '../components/PokeDivider'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
 import type { EffectsLevel } from '../theme/effects'
@@ -32,7 +32,7 @@ import {
   isFailedOutcome,
   type EvolutionStage,
 } from '../theme/gameConfig'
-import { getPokedexArtwork, getProblemDex } from '../theme/pokemonAssets'
+import { getAnimatedSprite, getItemSprite, getPokedexArtwork, getProblemDex } from '../theme/pokemonAssets'
 import { getTiltHandlers } from '../theme/tilt'
 import {
   DIFFICULTIES,
@@ -103,10 +103,12 @@ export function HistoryPage({
         if (!active) return
         setAttempts(list)
         setPatterns(pats)
-        if (selected) {
-          const updated = list.find((a) => a.id === selected.id) ?? null
-          setSelected(updated)
-        }
+        setSelected((prev) => {
+          if (prev) {
+            return list.find((a) => a.id === prev.id) ?? list[0] ?? null
+          }
+          return list[0] ?? null
+        })
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -130,7 +132,7 @@ export function HistoryPage({
     let active = true
     getSimilarForAttempt(selected.id)
       .then((list) => {
-        if (active) setSimilar(list)
+        if (active) setSimilar(Array.isArray(list) ? list : [])
       })
       .catch(() => {
         if (active) setSimilar([])
@@ -212,36 +214,68 @@ export function HistoryPage({
     searchInput || filters.pattern || filters.mistake_type || filters.outcome || filters.difficulty
   )
 
+  const redeemed = redemptionProblemIds ?? findRedemptionProblemIds(attempts)
+  const caughtProblems = new Set(
+    attempts.filter((a) => a.outcome === 'solo' || a.outcome === 'hint').map((a) => a.problem_id)
+  )
+  const seenProblems = new Set(
+    attempts.filter((a) => a.outcome === 'saw_solution').map((a) => a.problem_id)
+  )
+
+  const getAttemptStatus = (a: Attempt) => {
+    const isShiny = redeemed.has(a.problem_id)
+    const hasCaught = caughtProblems.has(a.problem_id) || a.outcome === 'solo' || a.outcome === 'hint'
+    const hasSeen = seenProblems.has(a.problem_id) || a.outcome === 'saw_solution'
+    const statusClass = hasCaught
+      ? 'pokedex-caught'
+      : hasSeen || !isFailedOutcome(a.outcome)
+        ? 'pokedex-seen'
+        : 'pokedex-fled'
+    const statusLabel = isShiny
+      ? 'Shiny!'
+      : hasCaught
+        ? 'Caught'
+        : hasSeen
+          ? 'Seen'
+          : 'Fled'
+    return { isShiny, statusClass, statusLabel }
+  }
+
+  const selectedDex = selected ? getProblemDex(selected.problem_id) : null
+  const selectedStatus = selected ? getAttemptStatus(selected) : null
+
   return (
     <div className="page-container">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">{flavorText ? 'Pokédex' : 'Attempt history'}</h1>
-          <p className="page-subtitle">{copy.historySubtitle}</p>
-        </div>
-        <div className="view-toggle" role="group" aria-label="History view mode">
-          <button
-            type="button"
-            className={`btn btn-sm ${viewMode === 'list' ? 'btn-primary' : 'btn-ghost'}`}
-            aria-pressed={viewMode === 'list'}
-            onClick={() => setViewMode('list')}
-          >
-            <List size={14} />
-            List
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${viewMode === 'pokedex' ? 'btn-primary' : 'btn-ghost'}`}
-            aria-pressed={viewMode === 'pokedex'}
-            onClick={() => setViewMode('pokedex')}
-          >
-            <Grid size={14} />
-            Pokédex
-          </button>
-        </div>
-      </div>
+      <PageHeroBanner
+        title={flavorText ? 'Pokédex' : 'Attempt history'}
+        subtitle={copy.historySubtitle}
+        theme={theme}
+        stage={stage}
+        actions={
+          <div className="view-toggle" role="group" aria-label="History view mode">
+            <button
+              type="button"
+              className={`btn btn-sm ${viewMode === 'list' ? 'btn-primary' : 'btn-ghost'}`}
+              aria-pressed={viewMode === 'list'}
+              onClick={() => setViewMode('list')}
+            >
+              <List size={14} />
+              List
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${viewMode === 'pokedex' ? 'btn-primary' : 'btn-ghost'}`}
+              aria-pressed={viewMode === 'pokedex'}
+              onClick={() => setViewMode('pokedex')}
+            >
+              <Grid size={14} />
+              Pokédex Grid
+            </button>
+          </div>
+        }
+      />
 
-      <section className="filter-bar" aria-label="Filter attempts">
+      <section className="filter-bar game-panel" aria-label="Filter attempts" style={{ marginTop: 22 }}>
         <div className="search-wrap">
           <Search size={15} className="search-icon" />
           <input
@@ -325,486 +359,547 @@ export function HistoryPage({
         )}
       </section>
 
-      <div className={`history-layout ${selected ? 'has-detail' : ''}`}>
-        <div className="attempt-list">
-          {loading ? (
-            <div className="empty-state">
-              <ThemeSpinner theme={theme} label="Loading attempts..." />
-            </div>
-          ) : attempts.length === 0 ? (
-            <div className="empty-state empty-state-with-mascot">
-              <EmptyStateMascot theme={theme} stage={stage} effects={effects} />
-              <p style={{ margin: 0 }}>
-                {hasFilters ? copy.historyFilteredEmpty : copy.historyEmpty}
-              </p>
-            </div>
-          ) : viewMode === 'pokedex' ? (
-            <div className="pokedex-grid">
-              {(() => {
-                const redeemed = redemptionProblemIds ?? findRedemptionProblemIds(attempts)
-                const byProblem = new Map<
-                  number,
-                  {
-                    latest: Attempt
-                    hasCaught: boolean
-                    hasSeen: boolean
-                    patterns: string[]
-                  }
-                >()
-                for (const a of attempts) {
-                  const prev = byProblem.get(a.problem_id)
-                  const caught = a.outcome === 'solo' || a.outcome === 'hint'
-                  const seen = a.outcome === 'saw_solution'
-                  if (!prev) {
-                    byProblem.set(a.problem_id, {
-                      latest: a,
-                      hasCaught: caught,
-                      hasSeen: seen,
-                      patterns: [...a.patterns],
-                    })
-                  } else {
-                    prev.hasCaught = prev.hasCaught || caught
-                    prev.hasSeen = prev.hasSeen || seen
-                    for (const pat of a.patterns) {
-                      if (!prev.patterns.includes(pat)) prev.patterns.push(pat)
+      <PokeDivider label={viewMode === 'list' ? 'Pokédex Directory' : 'Pokédex Grid'} />
+
+      {loading ? (
+        <div className="empty-state">
+          <ThemeSpinner theme={theme} label="Loading attempts..." />
+        </div>
+      ) : attempts.length === 0 ? (
+        <EmptyStateMascot
+          theme={theme}
+          stage={stage}
+          effects={effects}
+          heading={hasFilters ? 'No matching entries' : 'Pokédex empty'}
+          message={hasFilters ? copy.historyFilteredEmpty : copy.historyEmpty}
+        />
+      ) : (
+        <div className={`pokedex-two-pane ${viewMode === 'pokedex' ? 'is-grid-mode' : ''}`}>
+          <div className="pokedex-left-pane">
+            {viewMode === 'pokedex' ? (
+              <div className="pokedex-grid">
+                {(() => {
+                  const byProblem = new Map<
+                    number,
+                    {
+                      latest: Attempt
+                      hasCaught: boolean
+                      hasSeen: boolean
+                      patterns: string[]
+                    }
+                  >()
+                  for (const a of attempts) {
+                    const prev = byProblem.get(a.problem_id)
+                    const caught = a.outcome === 'solo' || a.outcome === 'hint'
+                    const seen = a.outcome === 'saw_solution'
+                    if (!prev) {
+                      byProblem.set(a.problem_id, {
+                        latest: a,
+                        hasCaught: caught,
+                        hasSeen: seen,
+                        patterns: [...a.patterns],
+                      })
+                    } else {
+                      prev.hasCaught = prev.hasCaught || caught
+                      prev.hasSeen = prev.hasSeen || seen
+                      for (const pat of a.patterns) {
+                        if (!prev.patterns.includes(pat)) prev.patterns.push(pat)
+                      }
                     }
                   }
-                }
-                return Array.from(byProblem.values()).map((entry, idx) => {
-                  const a = entry.latest
-                  const { dex, code } = getProblemDex(a.problem_id)
-                  const isShiny = redeemed.has(a.problem_id)
-                  const statusClass = entry.hasCaught
-                    ? 'pokedex-caught'
-                    : entry.hasSeen || !isFailedOutcome(a.outcome)
-                      ? 'pokedex-seen'
-                      : 'pokedex-fled'
-                  const statusLabel = isShiny
-                    ? 'Shiny!'
-                    : entry.hasCaught
-                      ? 'Caught'
-                      : entry.hasSeen
-                        ? 'Seen'
-                        : 'Fled'
-                  const artUrl = getPokedexArtwork(dex, isShiny)
-                  return (
-                    <button
-                      key={a.problem_id}
-                      type="button"
-                      className={`pokedex-card stagger-enter ${
-                        effects === 'full' ? 'tilt-card' : ''
-                      } ${statusClass} ${isShiny ? 'is-shiny' : ''} ${
-                        selected?.id === a.id ? 'selected' : ''
-                      }`}
-                      style={{ '--stagger': Math.min(idx, 10) } as CSSProperties}
-                      onClick={() => openDetail(a)}
-                      {...getTiltHandlers(effects)}
-                    >
-                      <div className="pokedex-card-top">
+                  return Array.from(byProblem.values()).map((entry, idx) => {
+                    const a = entry.latest
+                    const { dex, code } = getProblemDex(a.problem_id)
+                    const isShiny = redeemed.has(a.problem_id)
+                    const statusClass = entry.hasCaught
+                      ? 'pokedex-caught'
+                      : entry.hasSeen || !isFailedOutcome(a.outcome)
+                        ? 'pokedex-seen'
+                        : 'pokedex-fled'
+                    const statusLabel = isShiny
+                      ? 'Shiny!'
+                      : entry.hasCaught
+                        ? 'Caught'
+                        : entry.hasSeen
+                          ? 'Seen'
+                          : 'Fled'
+                    const artUrl = getPokedexArtwork(dex, isShiny)
+                    return (
+                      <button
+                        key={a.problem_id}
+                        type="button"
+                        className={`pokedex-card stagger-enter ${
+                          effects === 'full' ? 'tilt-card' : ''
+                        } ${statusClass} ${isShiny ? 'is-shiny' : ''} ${
+                          selected?.id === a.id ? 'selected' : ''
+                        }`}
+                        style={{ '--stagger': Math.min(idx, 10) } as CSSProperties}
+                        onClick={() => openDetail(a)}
+                        {...getTiltHandlers(effects)}
+                      >
+                        <div className="pokedex-card-top">
+                          <span className="pokedex-dex-code">{code}</span>
+                          <span className={`pokedex-status-tag ${statusClass}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+                        <div className="pokedex-art-wrap">
+                          <img
+                            src={artUrl}
+                            width={88}
+                            height={88}
+                            loading="lazy"
+                            alt={
+                              statusClass === 'pokedex-fled'
+                                ? `Unregistered silhouette ${code} for ${a.problem.title}`
+                                : `${code} artwork for ${a.problem.title}`
+                            }
+                            className={`pokedex-art ${statusClass === 'pokedex-fled' ? 'is-silhouette' : ''}`}
+                          />
+                        </div>
+                        <h2 className="pokedex-title">{a.problem.title}</h2>
+                        {entry.patterns.length > 0 && (
+                          <div className="pokedex-chips">
+                            {entry.patterns.slice(0, 3).map((pat) => (
+                              <PatternTypeChip key={pat} pattern={pat} size="sm" />
+                            ))}
+                          </div>
+                        )}
+                        <p className="pokedex-entry-text" title={a.click}>
+                          {a.click}
+                        </p>
+                      </button>
+                    )
+                  })
+                })()}
+              </div>
+            ) : (
+              <section className="pokedex-index-pane game-panel has-folder-tab" aria-label="Pokédex entries list">
+                <span className="folder-tab" aria-hidden="true">
+                  INDEX · {attempts.length}
+                </span>
+                <div className="pokedex-index-list">
+                  {attempts.map((a, idx) => {
+                    const { dex, code } = getProblemDex(a.problem_id)
+                    const { isShiny, statusClass, statusLabel } = getAttemptStatus(a)
+                    const useAnim = effects !== 'off' && idx < 5 && statusClass !== 'pokedex-fled'
+                    const spriteSrc =
+                      (useAnim ? getAnimatedSprite(dex) : '') ||
+                      getPokedexArtwork(dex, isShiny)
+                    const isAnimatedRowSprite = useAnim && Boolean(getAnimatedSprite(dex))
+                    return (
+                      <button
+                        key={a.id}
+                        type="button"
+                        className={`pokedex-index-row ${selected?.id === a.id ? 'selected' : ''} ${statusClass}`}
+                        onClick={() => openDetail(a)}
+                      >
                         <span className="pokedex-dex-code">{code}</span>
+                        <img
+                          src={spriteSrc}
+                          width={38}
+                          height={38}
+                          loading="lazy"
+                          alt=""
+                          aria-hidden="true"
+                          className={`pokedex-row-sprite ${isAnimatedRowSprite ? 'pixel-sprite' : ''} ${
+                            statusClass === 'pokedex-fled' ? 'is-silhouette' : ''
+                          }`}
+                        />
+                        <div className="pokedex-row-main">
+                          <span className="pokedex-row-title">{a.problem.title}</span>
+                          <div className="pokedex-row-sub">
+                            <span>{new Date(a.started_at).toLocaleDateString()}</span>
+                            {a.mistake_type && <span>· {a.mistake_type}</span>}
+                            {a.duration_sec !== null && <span>· {formatDuration(a.duration_sec)}</span>}
+                          </div>
+                        </div>
                         <span className={`pokedex-status-tag ${statusClass}`}>
+                          <img
+                            src={getItemSprite(isShiny ? 'master-ball' : 'poke-ball')}
+                            width={14}
+                            height={14}
+                            alt=""
+                            aria-hidden="true"
+                            className={`pixel-sprite ${statusClass === 'pokedex-fled' ? 'is-silhouette' : ''}`}
+                          />
                           {statusLabel}
                         </span>
-                      </div>
-                      <div className="pokedex-art-wrap">
-                        <img
-                          src={artUrl}
-                          width={88}
-                          height={88}
-                          loading="lazy"
-                          alt={
-                            statusClass === 'pokedex-fled'
-                              ? `Unregistered silhouette ${code} for ${a.problem.title}`
-                              : `${code} artwork for ${a.problem.title}`
-                          }
-                          className={`pokedex-art ${statusClass === 'pokedex-fled' ? 'is-silhouette' : ''}`}
-                        />
-                      </div>
-                      <h2 className="pokedex-title">{a.problem.title}</h2>
-                      {entry.patterns.length > 0 && (
-                        <div className="pokedex-chips">
-                          {entry.patterns.slice(0, 3).map((pat) => (
-                            <PatternTypeChip key={pat} pattern={pat} size="sm" />
-                          ))}
-                        </div>
-                      )}
-                      <p className="pokedex-entry-text" title={a.click}>
-                        {a.click}
-                      </p>
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
+            )}
+          </div>
+
+          <aside className="pokedex-right-pane sticky-col" aria-label="Selected Pokédex entry">
+            {selected && selectedDex && selectedStatus ? (
+              <div className="detail-panel game-panel has-folder-tab">
+                <span className="folder-tab" aria-hidden="true">
+                  POKÉDEX ENTRY · {selectedDex.code}
+                </span>
+
+                <div className="pokedex-bezel">
+                  <div className="pokedex-hardware">
+                    <span className="pokedex-lens pokedex-lens-sm is-active" aria-hidden="true" />
+                    <div className="pokedex-leds" aria-hidden="true">
+                      <span
+                        className={`pokedex-led led-red ${selectedStatus.statusClass === 'pokedex-fled' ? 'is-on' : ''}`}
+                      />
+                      <span
+                        className={`pokedex-led led-yellow ${selectedStatus.statusClass === 'pokedex-seen' ? 'is-on' : ''}`}
+                      />
+                      <span
+                        className={`pokedex-led led-green ${selectedStatus.statusClass === 'pokedex-caught' ? 'is-on' : ''}`}
+                      />
+                    </div>
+                  </div>
+                  <div className="detail-actions">
+                    {!editing && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => startEditing(selected)}
+                      >
+                        <Edit3 size={14} /> Edit
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => void handleDelete(selected.id)}
+                      title="Delete attempt"
+                    >
+                      <Trash2 size={15} />
                     </button>
-                  )
-                })
-              })()}
-            </div>
-          ) : (
-            attempts.map((a) => (
-              <article
-                key={a.id}
-                className={`attempt-card ${selected?.id === a.id ? 'selected' : ''}`}
-                onClick={() => openDetail(a)}
-              >
-                <div className="attempt-card-top">
-                  <div className="attempt-title-wrap">
-                    <h2 className="attempt-title">{a.problem.title}</h2>
-                    <div className="attempt-meta-inline">
-                      {a.problem.platform && <span className="meta-tag">{a.problem.platform}</span>}
-                      {a.problem.difficulty && (
-                        <span className={`meta-tag diff-${a.problem.difficulty.toLowerCase()}`}>
-                          {a.problem.difficulty}
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => setSelected(null)}
+                      title="Close detail"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Big Pokédex Screen Display */}
+                <div className="pokedex-detail-hero">
+                  <div className={`pokedex-detail-art-frame ${selectedStatus.statusClass}`}>
+                    <img
+                      src={getPokedexArtwork(selectedDex.dex, selectedStatus.isShiny)}
+                      width={196}
+                      height={196}
+                      alt={
+                        selectedStatus.statusClass === 'pokedex-fled'
+                          ? `Silhouette ${selectedDex.code}`
+                          : `${selectedDex.code} official artwork`
+                      }
+                      className={`pokedex-detail-art ${
+                        selectedStatus.statusClass === 'pokedex-fled' ? 'is-silhouette' : ''
+                      }`}
+                    />
+                  </div>
+                  <div className="pokedex-detail-id">
+                    <div className="detail-badges">
+                      <span className={`pokedex-status-tag ${selectedStatus.statusClass}`}>
+                        {selectedStatus.statusLabel}
+                      </span>
+                      {selected.problem.platform && (
+                        <span className="meta-tag">{selected.problem.platform}</span>
+                      )}
+                      {selected.problem.difficulty && (
+                        <span className={`meta-tag diff-${selected.problem.difficulty.toLowerCase()}`}>
+                          {selected.problem.difficulty}
                         </span>
                       )}
-                      <OutcomeBadge outcome={a.outcome} flavorText={flavorText} />
+                      <OutcomeBadge outcome={selected.outcome} flavorText={flavorText} />
                     </div>
-                  </div>
-                  <div className="attempt-stats-right">
-                    <span className="muted-sm">
-                      {new Date(a.started_at).toLocaleDateString()}
-                    </span>
-                    {a.duration_sec !== null && (
-                      <span className="stat-mini">
-                        <Clock size={12} /> {formatDuration(a.duration_sec)}
-                      </span>
-                    )}
-                    {a.stuck_events.length > 0 && (
-                      <span className="stat-mini">
-                        <Flag size={12} /> {a.stuck_events.length}
-                      </span>
+                    <h2 className="detail-title">{selected.problem.title}</h2>
+                    {selected.problem.url && (
+                      <a
+                        href={selected.problem.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="detail-url"
+                      >
+                        Open problem <ExternalLink size={12} />
+                      </a>
                     )}
                   </div>
                 </div>
 
-                <p className="attempt-click-preview">
-                  <Sparkles size={13} className="click-icon" />
-                  <span>{a.click}</span>
-                </p>
+                {editing ? (
+                  <form className="detail-edit-form" onSubmit={saveEdit}>
+                    {editError && <div className="banner banner-error">{editError}</div>}
 
-                <div className="attempt-card-bottom">
-                  {a.mistake_type && <MistakeTypeChip mistakeType={a.mistake_type} size="sm" />}
-                  {a.patterns.map((pat) => (
-                    <PatternTypeChip key={pat} pattern={pat} size="sm" />
-                  ))}
-                </div>
-              </article>
-            ))
-          )}
-        </div>
+                    <div className="field">
+                      <label className="label">Outcome</label>
+                      <select
+                        className="select"
+                        value={editOutcome}
+                        onChange={(e) => setEditOutcome(e.target.value as Outcome)}
+                      >
+                        {OUTCOMES.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-        {selected && (
-          <aside className="detail-panel game-panel has-folder-tab" aria-label="Attempt details">
-            <span className="folder-tab" aria-hidden="true">
-              POKÉDEX ENTRY
-            </span>
-            <div className="detail-header">
-              <div>
-                <div className="detail-badges">
-                  {selected.problem.platform && (
-                    <span className="meta-tag">{selected.problem.platform}</span>
-                  )}
-                  {selected.problem.difficulty && (
-                    <span className={`meta-tag diff-${selected.problem.difficulty.toLowerCase()}`}>
-                      {selected.problem.difficulty}
-                    </span>
-                  )}
-                  <OutcomeBadge outcome={selected.outcome} flavorText={flavorText} />
-                </div>
-                <h2 className="detail-title">{selected.problem.title}</h2>
-                {selected.problem.url && (
-                  <a
-                    href={selected.problem.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="detail-url"
-                  >
-                    Open problem <ExternalLink size={12} />
-                  </a>
+                    <div className="field">
+                      <label className="label">The click</label>
+                      <textarea
+                        rows={2}
+                        className="textarea"
+                        value={editClick}
+                        onChange={(e) => setEditClick(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label className="label">Mistake type</label>
+                      <select
+                        className="select"
+                        value={editMistake}
+                        onChange={(e) => setEditMistake(e.target.value)}
+                      >
+                        <option value="">None / clean solve</option>
+                        {MISTAKE_TAXONOMY.map((mt) => (
+                          <option key={mt} value={mt}>
+                            {mt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field">
+                      <label className="label">First instinct</label>
+                      <textarea
+                        rows={2}
+                        className="textarea"
+                        value={editInstinct}
+                        onChange={(e) => setEditInstinct(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label className="label">Where it broke</label>
+                      <textarea
+                        rows={2}
+                        className="textarea"
+                        value={editStuckReason}
+                        onChange={(e) => setEditStuckReason(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label className="label">Patterns (comma separated)</label>
+                      <input
+                        type="text"
+                        className="input"
+                        value={editPatterns}
+                        onChange={(e) => setEditPatterns(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label className="label">Failed code</label>
+                      <textarea
+                        rows={4}
+                        className="textarea code-textarea"
+                        value={editFailedCode}
+                        onChange={(e) => setEditFailedCode(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label className="label">Final code</label>
+                      <textarea
+                        rows={4}
+                        className="textarea code-textarea"
+                        value={editFinalCode}
+                        onChange={(e) => setEditFinalCode(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label className="label">Notes</label>
+                      <textarea
+                        rows={2}
+                        className="textarea"
+                        value={editNotes}
+                        onChange={(e) => setEditNotes(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="form-actions-right">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setEditing(false)}
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" className="btn btn-primary btn-sm" disabled={savingEdit}>
+                        {savingEdit ? 'Saving...' : 'Save changes'}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="detail-body">
+                    <div className="detail-click-box lcd-screen pokedex-lcd-entry">
+                      <span className="detail-section-label">
+                        <Sparkles size={13} /> Pokédex Entry · The Click
+                      </span>
+                      <p>{selected.click}</p>
+                    </div>
+
+                    <div className="detail-metrics">
+                      <div>
+                        <span className="detail-metric-label">Logged</span>
+                        <span className="detail-metric-val">
+                          {new Date(selected.started_at).toLocaleString()}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="detail-metric-label">Duration</span>
+                        <span className="detail-metric-val">
+                          {formatDuration(selected.duration_sec)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="detail-metric-label">Confidence</span>
+                        <span className="detail-metric-val">
+                          {selected.confidence ? `${selected.confidence} / 5` : '—'}
+                          {selected.hint_level && selected.hint_level > 0
+                            ? ` · Hint L${selected.hint_level}`
+                            : ''}
+                        </span>
+                      </div>
+                    </div>
+
+                    {(selected.mistake_type || selected.patterns.length > 0) && (
+                      <div className="detail-section">
+                        <span className="detail-section-label">Types &amp; Patterns</span>
+                        <div className="detail-chips">
+                          {selected.mistake_type && (
+                            <MistakeTypeChip mistakeType={selected.mistake_type} />
+                          )}
+                          {selected.patterns.map((p) => (
+                            <PatternTypeChip key={p} pattern={p} size="md" />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {selected.first_instinct && (
+                      <div className="detail-section">
+                        <span className="detail-section-label">First instinct</span>
+                        <p className="detail-text">{selected.first_instinct}</p>
+                      </div>
+                    )}
+
+                    {selected.stuck_reason && (
+                      <div className="detail-section">
+                        <span className="detail-section-label">Where it broke</span>
+                        <p className="detail-text">{selected.stuck_reason}</p>
+                      </div>
+                    )}
+
+                    {selected.stuck_events.length > 0 && (
+                      <div className="detail-section">
+                        <span className="detail-section-label">Stuck timeline</span>
+                        <ul className="stuck-list">
+                          {selected.stuck_events.map((ev, i) => (
+                            <li key={ev.id ?? i} className="stuck-item">
+                              <span className="stuck-stamp">{formatDuration(ev.at_sec)}</span>
+                              <span className="stuck-note">
+                                {ev.note || <em className="muted">Marked stuck</em>}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {selected.notes && (
+                      <div className="detail-section">
+                        <span className="detail-section-label">Notes</span>
+                        <p className="detail-text">{selected.notes}</p>
+                      </div>
+                    )}
+
+                    {(selected.failed_code || selected.final_code) && (
+                      <div className="move-list-panel game-panel has-folder-tab">
+                        <span className="folder-tab" aria-hidden="true">
+                          MOVE LIST
+                        </span>
+                        <CodeDiff
+                          failedCode={selected.failed_code}
+                          finalCode={selected.final_code}
+                        />
+                      </div>
+                    )}
+
+                    <AnalysisPanel
+                      attempt={selected}
+                      effects={effects}
+                      onUpdated={() => {
+                        onDeleted()
+                      }}
+                    />
+
+                    {similar.length > 0 && (
+                      <div className="similar-box">
+                        <div className="similar-head">
+                          <History size={14} />
+                          <span>{copy.similarTitle}</span>
+                        </div>
+                        <div className="similar-list">
+                          {similar.map((s) => (
+                            <button
+                              key={s.attempt_id}
+                              type="button"
+                              className="similar-item similar-item-btn"
+                              onClick={() => void jumpToAttempt(s.attempt_id)}
+                            >
+                              <div className="similar-top">
+                                <strong>{s.problem_title}</strong>
+                                <div className="attempt-meta-inline">
+                                  {s.mistake_type && (
+                                    <MistakeTypeChip mistakeType={s.mistake_type} size="sm" />
+                                  )}
+                                  {s.reasons.map((r) => (
+                                    <span key={r} className="meta-tag">
+                                      {r}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                              <p className="similar-click">{s.click}</p>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
-
-              <div className="detail-actions">
-                {!editing && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => startEditing(selected)}
-                  >
-                    <Edit3 size={14} /> Edit
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => void handleDelete(selected.id)}
-                  title="Delete attempt"
-                >
-                  <Trash2 size={15} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setSelected(null)}
-                  title="Close detail"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            </div>
-
-            {editing ? (
-              <form className="detail-edit-form" onSubmit={saveEdit}>
-                {editError && <div className="banner banner-error">{editError}</div>}
-
-                <div className="field">
-                  <label className="label">Outcome</label>
-                  <select
-                    className="select"
-                    value={editOutcome}
-                    onChange={(e) => setEditOutcome(e.target.value as Outcome)}
-                  >
-                    {OUTCOMES.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label className="label">The click</label>
-                  <textarea
-                    rows={2}
-                    className="textarea"
-                    value={editClick}
-                    onChange={(e) => setEditClick(e.target.value)}
-                  />
-                </div>
-
-                <div className="field">
-                  <label className="label">Mistake type</label>
-                  <select
-                    className="select"
-                    value={editMistake}
-                    onChange={(e) => setEditMistake(e.target.value)}
-                  >
-                    <option value="">None / clean solve</option>
-                    {MISTAKE_TAXONOMY.map((mt) => (
-                      <option key={mt} value={mt}>
-                        {mt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label className="label">First instinct</label>
-                  <textarea
-                    rows={2}
-                    className="textarea"
-                    value={editInstinct}
-                    onChange={(e) => setEditInstinct(e.target.value)}
-                  />
-                </div>
-
-                <div className="field">
-                  <label className="label">Where it broke</label>
-                  <textarea
-                    rows={2}
-                    className="textarea"
-                    value={editStuckReason}
-                    onChange={(e) => setEditStuckReason(e.target.value)}
-                  />
-                </div>
-
-                <div className="field">
-                  <label className="label">Patterns (comma separated)</label>
-                  <input
-                    type="text"
-                    className="input"
-                    value={editPatterns}
-                    onChange={(e) => setEditPatterns(e.target.value)}
-                  />
-                </div>
-
-                <div className="field">
-                  <label className="label">Failed code</label>
-                  <textarea
-                    rows={4}
-                    className="textarea code-textarea"
-                    value={editFailedCode}
-                    onChange={(e) => setEditFailedCode(e.target.value)}
-                  />
-                </div>
-
-                <div className="field">
-                  <label className="label">Final code</label>
-                  <textarea
-                    rows={4}
-                    className="textarea code-textarea"
-                    value={editFinalCode}
-                    onChange={(e) => setEditFinalCode(e.target.value)}
-                  />
-                </div>
-
-                <div className="field">
-                  <label className="label">Notes</label>
-                  <textarea
-                    rows={2}
-                    className="textarea"
-                    value={editNotes}
-                    onChange={(e) => setEditNotes(e.target.value)}
-                  />
-                </div>
-
-                <div className="form-actions-right">
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setEditing(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary btn-sm" disabled={savingEdit}>
-                    {savingEdit ? 'Saving...' : 'Save changes'}
-                  </button>
-                </div>
-              </form>
             ) : (
-              <div className="detail-body">
-                <div className="detail-metrics">
-                  <div>
-                    <span className="detail-metric-label">Logged</span>
-                    <span className="detail-metric-val">
-                      {new Date(selected.started_at).toLocaleString()}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="detail-metric-label">Duration</span>
-                    <span className="detail-metric-val">
-                      {formatDuration(selected.duration_sec)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="detail-metric-label">Confidence</span>
-                    <span className="detail-metric-val">
-                      {selected.confidence ? `${selected.confidence} / 5` : '—'}
-                      {selected.hint_level && selected.hint_level > 0
-                        ? ` · Hint L${selected.hint_level}`
-                        : ''}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="detail-click-box">
-                  <span className="detail-section-label">
-                    <Sparkles size={13} /> The click
-                  </span>
-                  <p>{selected.click}</p>
-                </div>
-
-                {selected.mistake_type && (
-                  <div className="detail-section">
-                    <span className="detail-section-label">Mistake type</span>
-                    <div>
-                      <MistakeTypeChip mistakeType={selected.mistake_type} />
-                    </div>
-                  </div>
-                )}
-
-                {selected.patterns.length > 0 && (
-                  <div className="detail-section">
-                    <span className="detail-section-label">Patterns</span>
-                    <div className="detail-chips">
-                      {selected.patterns.map((p) => (
-                        <PatternTypeChip key={p} pattern={p} size="md" />
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {selected.first_instinct && (
-                  <div className="detail-section">
-                    <span className="detail-section-label">First instinct</span>
-                    <p className="detail-text">{selected.first_instinct}</p>
-                  </div>
-                )}
-
-                {selected.stuck_reason && (
-                  <div className="detail-section">
-                    <span className="detail-section-label">Where it broke</span>
-                    <p className="detail-text">{selected.stuck_reason}</p>
-                  </div>
-                )}
-
-                {selected.stuck_events.length > 0 && (
-                  <div className="detail-section">
-                    <span className="detail-section-label">Stuck timeline</span>
-                    <ul className="stuck-list">
-                      {selected.stuck_events.map((ev, i) => (
-                        <li key={ev.id ?? i} className="stuck-item">
-                          <span className="stuck-stamp">{formatDuration(ev.at_sec)}</span>
-                          <span className="stuck-note">
-                            {ev.note || <em className="muted">Marked stuck</em>}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {selected.notes && (
-                  <div className="detail-section">
-                    <span className="detail-section-label">Notes</span>
-                    <p className="detail-text">{selected.notes}</p>
-                  </div>
-                )}
-
-                <CodeDiff failedCode={selected.failed_code} finalCode={selected.final_code} />
-
-                <AnalysisPanel
-                  attempt={selected}
-                  effects={effects}
-                  onUpdated={() => {
-                    onDeleted()
-                  }}
-                />
-
-                {similar.length > 0 && (
-                  <div className="similar-box">
-                    <div className="similar-head">
-                      <History size={14} />
-                      <span>{copy.similarTitle}</span>
-                    </div>
-                    <div className="similar-list">
-                      {similar.map((s) => (
-                        <button
-                          key={s.attempt_id}
-                          type="button"
-                          className="similar-item similar-item-btn"
-                          onClick={() => void jumpToAttempt(s.attempt_id)}
-                        >
-                          <div className="similar-top">
-                            <strong>{s.problem_title}</strong>
-                            <div className="attempt-meta-inline">
-                              {s.mistake_type && (
-                                <MistakeTypeChip mistakeType={s.mistake_type} size="sm" />
-                              )}
-                              {s.reasons.map((r) => (
-                                <span key={r} className="meta-tag">
-                                  {r}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                          <p className="similar-click">{s.click}</p>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
+              <EmptyStateMascot
+                theme={theme}
+                stage={stage}
+                effects={effects}
+                heading="Select an Entry"
+                message="Pick any entry from the Pokédex directory on the left to inspect its artwork, key insight, and move list."
+              />
             )}
           </aside>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -143,16 +143,16 @@ export function TrainerCard({ progress, theme, effects }: TrainerCardProps) {
       </span>
       <div className="trainer-card-main">
         <div
-          className={`trainer-art-stage ${
+          className={`trainer-art-stage trainer-art-hero ${
             evoPhase !== 'idle' ? `evo-${evoPhase}` : ''
           } ${reacting ? (theme === 'dark' ? 'is-reacting-dark' : 'is-reacting-light') : ''}`}
         >
           <img
             src={displayArt}
-            width={116}
-            height={116}
+            width={204}
+            height={204}
             alt={`${mascot.name} official artwork`}
-            className={`trainer-artwork ${animate && evoPhase === 'idle' ? 'trainer-artwork-bob' : ''} ${
+            className={`trainer-artwork trainer-artwork-hero ${animate && evoPhase === 'idle' ? 'trainer-artwork-bob' : ''} ${
               evoPhase === 'silhouette' ? (evoPulseHigh ? 'evo-pulse-hi' : 'evo-pulse-lo') : ''
             }`}
           />
@@ -182,7 +182,10 @@ export function TrainerCard({ progress, theme, effects }: TrainerCardProps) {
         <div className="trainer-info">
           <div className="trainer-header-row">
             <div>
-              <span className="trainer-eyebrow">{mascot.title}</span>
+              <div className="trainer-id-strip">
+                <span className="trainer-eyebrow">{mascot.title}</span>
+                <span className="trainer-id-chip">IDNo. {progress.trainerIdNo}</span>
+              </div>
               <h2 className="trainer-name">
                 Trainer <span className="trainer-lv-pill">Lv. {progress.level}</span>
               </h2>
@@ -241,31 +244,33 @@ export function TrainerCard({ progress, theme, effects }: TrainerCardProps) {
       <div className="trainer-badges-section">
         <div className="trainer-badges-head">
           <span className="detail-section-label">
-            Gym Badges ({earnedCount}/{progress.badges.length} earned)
+            Gym Badges Case ({earnedCount}/{progress.badges.length} earned)
           </span>
         </div>
 
-        <div className="trainer-badges-grid">
+        <div className="gym-badges-case">
           {progress.badges.map((badge) => (
             <div
               key={badge.id}
-              className={`trainer-badge ${badge.earned ? 'earned' : 'locked'}`}
+              className={`gym-badge-slot ${badge.earned ? 'earned' : 'locked'}`}
               title={`${badge.description} (${badge.progress})`}
             >
-              <img
-                src={getItemSprite(badge.iconKind)}
-                width={22}
-                height={22}
-                alt=""
-                aria-hidden="true"
-                className={`pixel-sprite trainer-badge-icon ${badge.earned ? '' : 'dimmed'}`}
-              />
-              <div className="trainer-badge-copy">
+              <div className={`gym-crest gym-crest-${badge.shape} ${badge.earned ? 'is-earned' : 'is-silhouette'}`}>
+                <img
+                  src={getItemSprite(badge.iconKind)}
+                  width={26}
+                  height={26}
+                  alt=""
+                  aria-hidden="true"
+                  className={`pixel-sprite gym-crest-sprite ${badge.earned ? '' : 'is-silhouette'}`}
+                />
+              </div>
+              <div className="gym-badge-copy">
                 <span className="trainer-badge-name">
                   {badge.earned ? (
-                    <Check size={12} aria-label="Earned" className="badge-check" />
+                    <Check size={11} aria-label="Earned" className="badge-check" />
                   ) : (
-                    <Lock size={11} aria-label="Locked" className="badge-lock" />
+                    <Lock size={10} aria-label="Locked" className="badge-lock" />
                   )}
                   {badge.name}
                 </span>

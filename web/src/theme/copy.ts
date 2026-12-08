@@ -88,7 +88,7 @@ export function getThemedCopy(theme: Theme) {
     historyFilteredEmpty: 'No recorded attempts match the current filters.',
     insightsEmpty:
       'Log a few attempts first to see mistake frequencies, weak patterns, and calibration stats.',
-    sameMistakeTitle: 'Same mistake again',
+    sameMistakeTitle: 'Mind echoes',
     sameMistakeEmpty:
       'No repeated (pattern + mistake type) combinations yet. Keep logging to surface blind spots.',
     similarTitle: "You've seen something like this before",

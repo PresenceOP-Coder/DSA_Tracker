@@ -251,7 +251,8 @@ export function App() {
     setPrefill(null)
   }, [])
 
-  const navLabels = flavorText ? NAV_LABELS_FLAVOR : NAV_LABELS_BASE
+  const navLabels = NAV_LABELS_BASE
+  void navLabels
 
   if (!authReady) {
     return (
@@ -316,8 +317,11 @@ export function App() {
               title={NAV_LABELS_BASE.log}
               aria-label={NAV_LABELS_BASE.log}
             >
-              <PenLine size={15} />
-              <span>{navLabels.log}</span>
+              <PenLine size={14} />
+              <span className="nav-tab-copy">
+                <span className="nav-tab-main">{NAV_LABELS_BASE.log}</span>
+                {flavorText && <span className="nav-tab-sub">{NAV_LABELS_FLAVOR.log}</span>}
+              </span>
             </button>
             <button
               type="button"
@@ -327,8 +331,11 @@ export function App() {
               title={NAV_LABELS_BASE.review}
               aria-label={NAV_LABELS_BASE.review}
             >
-              <Layers size={15} />
-              <span>{navLabels.review}</span>
+              <Layers size={14} />
+              <span className="nav-tab-copy">
+                <span className="nav-tab-main">{NAV_LABELS_BASE.review}</span>
+                {flavorText && <span className="nav-tab-sub">{NAV_LABELS_FLAVOR.review}</span>}
+              </span>
               {dueCount > 0 && <span className="nav-count nav-count-due">{dueCount}</span>}
             </button>
             <button
@@ -338,8 +345,11 @@ export function App() {
               title={NAV_LABELS_BASE.insights}
               aria-label={NAV_LABELS_BASE.insights}
             >
-              <BarChart3 size={15} />
-              <span>{navLabels.insights}</span>
+              <BarChart3 size={14} />
+              <span className="nav-tab-copy">
+                <span className="nav-tab-main">{NAV_LABELS_BASE.insights}</span>
+                {flavorText && <span className="nav-tab-sub">{NAV_LABELS_FLAVOR.insights}</span>}
+              </span>
             </button>
             <button
               type="button"
@@ -348,8 +358,11 @@ export function App() {
               title={NAV_LABELS_BASE.history}
               aria-label={NAV_LABELS_BASE.history}
             >
-              <History size={15} />
-              <span>{navLabels.history}</span>
+              <History size={14} />
+              <span className="nav-tab-copy">
+                <span className="nav-tab-main">{NAV_LABELS_BASE.history}</span>
+                {flavorText && <span className="nav-tab-sub">{NAV_LABELS_FLAVOR.history}</span>}
+              </span>
               {attemptCount > 0 && <span className="nav-count">{attemptCount}</span>}
             </button>
           </nav>

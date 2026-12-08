@@ -7,6 +7,7 @@ interface HPBarProps {
   showPercent?: boolean
   size?: 'sm' | 'md'
   effects?: EffectsLevel
+  tone?: 'auto' | 'low'
   className?: string
 }
 
@@ -16,6 +17,7 @@ export function HPBar({
   showPercent = true,
   size = 'md',
   effects = 'full',
+  tone = 'auto',
   className = '',
 }: HPBarProps) {
   const clamped = Math.max(0, Math.min(100, Math.round(value)))
@@ -33,7 +35,7 @@ export function HPBar({
     return () => window.cancelAnimationFrame(raf)
   }, [animate, clamped])
 
-  const band = clamped > 50 ? 'hp-high' : clamped >= 20 ? 'hp-mid' : 'hp-low'
+  const band = tone === 'low' ? 'hp-low' : clamped > 50 ? 'hp-high' : clamped >= 20 ? 'hp-mid' : 'hp-low'
   const textValue = label ?? `${clamped}%`
 
   return (
