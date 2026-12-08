@@ -83,7 +83,7 @@ export function BattleDialogue({
 
   return (
     <div
-      className={`battle-dialogue ${className}`}
+      className={`battle-dialogue lcd-screen ${className}`}
       role="button"
       tabIndex={0}
       onClick={handleAdvance}

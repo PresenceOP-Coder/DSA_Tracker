@@ -22,7 +22,6 @@ import { InsightsPage } from './pages/InsightsPage'
 import { LogAttemptPage } from './pages/LogAttemptPage'
 import { ReviewPage } from './pages/ReviewPage'
 import {
-  getThemedCopy,
   NAV_LABELS_BASE,
   NAV_LABELS_FLAVOR,
   type Theme,
@@ -69,6 +68,42 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [aiConfigured, setAiConfigured] = useState(false)
   const [reviewBump, setReviewBump] = useState(false)
+  const [timerRunning, setTimerRunning] = useState(() => {
+    try {
+      const raw = localStorage.getItem('dsa_journal_draft_v1')
+      if (!raw) return false
+      const parsed = JSON.parse(raw) as { runningSinceMs?: number | null }
+      return parsed.runningSinceMs != null
+    } catch {
+      return false
+    }
+  })
+  const [stuckFlagged, setStuckFlagged] = useState(() => {
+    try {
+      const raw = localStorage.getItem('dsa_journal_draft_v1')
+      if (!raw) return false
+      const parsed = JSON.parse(raw) as { stuckEvents?: unknown[] }
+      return Array.isArray(parsed.stuckEvents) && parsed.stuckEvents.length > 0
+    } catch {
+      return false
+    }
+  })
+
+  useEffect(() => {
+    const onTimer = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ running: boolean; stuck: boolean }>).detail
+      if (!detail) return
+      setTimerRunning(detail.running)
+      setStuckFlagged(detail.stuck)
+    }
+    const onStuck = () => setStuckFlagged(true)
+    window.addEventListener('dsa:timer-state', onTimer)
+    window.addEventListener('dsa:stuck', onStuck)
+    return () => {
+      window.removeEventListener('dsa:timer-state', onTimer)
+      window.removeEventListener('dsa:stuck', onStuck)
+    }
+  }, [])
 
   useEffect(() => {
     let tid: number | undefined
@@ -216,7 +251,6 @@ export function App() {
     setPrefill(null)
   }, [])
 
-  const copy = getThemedCopy(theme)
   const navLabels = flavorText ? NAV_LABELS_FLAVOR : NAV_LABELS_BASE
 
   if (!authReady) {
@@ -248,11 +282,30 @@ export function App() {
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
+            <div className="pokedex-hardware" aria-label="Pokédex hardware indicators">
+              <span className="pokedex-lens" aria-hidden="true">
+                <span className="pokedex-lens-shine" />
+              </span>
+              <div className="pokedex-leds">
+                <span
+                  className={`pokedex-led led-red ${stuckFlagged ? 'is-lit' : ''}`}
+                  title={stuckFlagged ? 'Stuck flagged' : 'No stuck flags'}
+                  aria-label={stuckFlagged ? 'Stuck flagged' : 'No stuck flags'}
+                />
+                <span
+                  className={`pokedex-led led-yellow ${dueCount > 0 ? 'is-lit' : ''}`}
+                  title={dueCount > 0 ? `${dueCount} reviews due` : 'No reviews due'}
+                  aria-label={dueCount > 0 ? `${dueCount} reviews due` : 'No reviews due'}
+                />
+                <span
+                  className={`pokedex-led led-green ${timerRunning ? 'is-lit' : ''}`}
+                  title={timerRunning ? 'Timer running' : 'Timer paused'}
+                  aria-label={timerRunning ? 'Timer running' : 'Timer paused'}
+                />
+              </div>
+            </div>
             <BrandMascotLogo theme={theme} stage={trainerProgress.stage} />
             <span className="brand-name">DSA Mistake Journal</span>
-            <span className="brand-badge" title={copy.personaName}>
-              {copy.appSubtitle}
-            </span>
           </div>
 
           <nav className="nav-tabs" aria-label="Primary">

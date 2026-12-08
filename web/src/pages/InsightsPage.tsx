@@ -15,6 +15,7 @@ import { EmptyStateMascot } from '../components/Mascots'
 import { BattleDialogue, type DialoguePart } from '../components/BattleDialogue'
 import { HPBar } from '../components/HPBar'
 import { OutcomeBadge } from '../components/OutcomeBadge'
+import { PokeDivider } from '../components/PokeDivider'
 import { TrainerCard } from '../components/TrainerCard'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
@@ -212,8 +213,16 @@ export function InsightsPage({
         </div>
       ) : (
         <div className="insights-stack">
+          <PokeDivider label="AI Coaching" />
+
           {/* AI Aggregate Report & Targeted Practice */}
-          <section className="insight-panel ai-report-panel" aria-label="AI weekly aggregate report">
+          <section
+            className="insight-panel ai-report-panel game-panel has-folder-tab"
+            aria-label="AI weekly aggregate report"
+          >
+            <span className="folder-tab" aria-hidden="true">
+              ROTOM REPORT
+            </span>
             <div className="ai-panel-head">
               <div className="panel-head" style={{ marginBottom: 0 }}>
                 <Bot size={16} />
@@ -387,9 +396,14 @@ export function InsightsPage({
             </div>
           </section>
 
+          <PokeDivider label="Mistake analysis" />
+
           {/* Mistakes + Same mistake again */}
           <div className="insights-two-col">
-            <section className="insight-panel">
+            <section className="insight-panel game-panel has-folder-tab">
+              <span className="folder-tab" aria-hidden="true">
+                MISTAKES
+              </span>
               <div className="panel-head">
                 <BarChart3 size={16} />
                 <h2>Mistake types by frequency</h2>
@@ -444,7 +458,10 @@ export function InsightsPage({
               )}
             </section>
 
-            <section className="insight-panel">
+            <section className="insight-panel game-panel has-folder-tab">
+              <span className="folder-tab" aria-hidden="true">
+                STILL HAUNTING
+              </span>
               <div className="panel-head">
                 <Repeat size={16} />
                 <h2>{copy.sameMistakeTitle}</h2>
@@ -495,7 +512,10 @@ export function InsightsPage({
               .slice(0, 4)
 
             return (
-              <section className="insight-panel" aria-label="Pattern party">
+              <section className="insight-panel game-panel has-folder-tab" aria-label="Pattern party">
+                <span className="folder-tab" aria-hidden="true">
+                  PATTERN PARTY
+                </span>
                 <div className="panel-head">
                   <Target size={16} />
                   <h2>Pattern party (strongest 6)</h2>
@@ -550,7 +570,10 @@ export function InsightsPage({
           })()}
 
           {/* Weak Patterns Table */}
-          <section className="insight-panel">
+          <section className="insight-panel game-panel has-folder-tab">
+            <span className="folder-tab" aria-hidden="true">
+              WEAK PATTERNS
+            </span>
             <div className="panel-head">
               <Target size={16} />
               <h2>Pattern breakdown (weakest first)</h2>
@@ -625,7 +648,10 @@ export function InsightsPage({
 
           {/* Repeat Struggle Problems & Miscalibration */}
           <div className="insights-two-col">
-            <section className="insight-panel">
+            <section className="insight-panel game-panel has-folder-tab">
+              <span className="folder-tab" aria-hidden="true">
+                STRUGGLES
+              </span>
               <div className="panel-head">
                 <AlertTriangle size={16} />
                 <h2>Repeatedly needed hints or solutions</h2>
@@ -667,7 +693,10 @@ export function InsightsPage({
               )}
             </section>
 
-            <section className="insight-panel">
+            <section className="insight-panel game-panel has-folder-tab">
+              <span className="folder-tab" aria-hidden="true">
+                CALIBRATION
+              </span>
               <div className="panel-head">
                 <AlertTriangle size={16} />
                 <h2>Confidence miscalibration</h2>

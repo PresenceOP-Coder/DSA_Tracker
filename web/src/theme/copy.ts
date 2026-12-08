@@ -52,8 +52,7 @@ export const OUTCOME_COPY: Record<
 export function getThemedCopy(theme: Theme) {
   if (theme === 'dark') {
     return {
-      personaName: 'Gengar Terminal',
-      appSubtitle: 'Haunted Terminal',
+      personaName: 'Ghost Gym by Night',
       reviewEmptyTitle: 'Nothing is haunting you today.',
       reviewEmptyZero:
         'Log an encounter first — its insight card will materialize in 24 hours.',
@@ -79,8 +78,7 @@ export function getThemedCopy(theme: Theme) {
   }
 
   return {
-    personaName: 'Alakazam Study',
-    appSubtitle: 'Psychic Library',
+    personaName: 'Psychic Gym by Day',
     reviewEmptyTitle: 'No cards due. Your mind is clear.',
     reviewEmptyZero:
       'Log an attempt first — its insight card will arrive in 24 hours.',

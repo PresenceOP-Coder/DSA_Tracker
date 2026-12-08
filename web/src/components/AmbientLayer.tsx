@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Theme } from '../theme/copy'
 import type { EffectsLevel } from '../theme/effects'
 import type { EvolutionStage } from '../theme/gameConfig'
-import { getMascotStageAssets } from '../theme/pokemonAssets'
+import { getItemSprite, getMascotStageAssets } from '../theme/pokemonAssets'
 
 interface AmbientLayerProps {
   theme: Theme
@@ -14,13 +14,11 @@ const TWINKLE_DOTS = [
   { left: '8%', top: '16%', delay: '0s', dur: '3.6s' },
   { left: '22%', top: '12%', delay: '1.1s', dur: '4.2s' },
   { left: '38%', top: '20%', delay: '0.5s', dur: '3.9s' },
-  { left: '54%', top: '10%', delay: '1.8s', dur: '4.5s' },
   { left: '72%', top: '18%', delay: '0.9s', dur: '3.4s' },
   { left: '88%', top: '14%', delay: '2.2s', dur: '4.0s' },
   { left: '14%', top: '52%', delay: '1.4s', dur: '4.6s' },
   { left: '84%', top: '48%', delay: '0.3s', dur: '3.8s' },
   { left: '26%', top: '82%', delay: '2.0s', dur: '4.3s' },
-  { left: '68%', top: '78%', delay: '0.7s', dur: '3.7s' },
 ]
 
 export function AmbientLayer({ theme, effects, stage = 3 }: AmbientLayerProps) {
@@ -79,50 +77,55 @@ export function AmbientLayer({ theme, effects, stage = 3 }: AmbientLayerProps) {
     }
   }, [effects, theme])
 
-  if (effects !== 'full') {
-    return null
-  }
+  const pokeBall = getItemSprite('poke-ball')
 
-  if (theme === 'dark') {
-    const darkSprite = getMascotStageAssets('dark', stage)
-    return (
-      <div className={`ambient-root ${paused ? 'ambient-paused' : ''}`} aria-hidden="true">
-        <div className="gengar-mist gengar-mist-a" />
-        <div className="gengar-mist gengar-mist-b" />
+  return (
+    <div
+      className={`ambient-root ${paused ? 'ambient-paused' : ''}`}
+      aria-hidden="true"
+    >
+      {/* Static faint Poké Ball & type-symbol corner watermarks */}
+      <div className="corner-watermark corner-watermark-tl" />
+      <img
+        src={pokeBall}
+        width={220}
+        height={220}
+        alt=""
+        className="pixel-sprite corner-watermark-ball"
+      />
+
+      {effects === 'full' && theme === 'dark' && (
         <div
           className={`gengar-peeker ${inputFocused ? 'dimmed' : ''} ${
             mood === 'stuck' ? 'is-stuck' : mood === 'saved' ? 'is-saved' : ''
           }`}
         >
           <img
-            src={darkSprite.artworkUrl}
+            src={getMascotStageAssets('dark', stage).artworkUrl}
             width={54}
             height={54}
             alt=""
             className="gengar-peeker-img"
           />
         </div>
-      </div>
-    )
-  }
+      )}
 
-  return (
-    <div className={`ambient-root ${paused ? 'ambient-paused' : ''}`} aria-hidden="true">
-      <div className="alakazam-aura" />
-      <div className="alakazam-twinkles">
-        {TWINKLE_DOTS.map((d, i) => (
-          <span
-            key={i}
-            className="twinkle-dot"
-            style={{
-              left: d.left,
-              top: d.top,
-              animationDelay: d.delay,
-              animationDuration: d.dur,
-            }}
-          />
-        ))}
-      </div>
+      {effects === 'full' && theme === 'light' && (
+        <div className="alakazam-twinkles">
+          {TWINKLE_DOTS.map((d, i) => (
+            <span
+              key={i}
+              className="twinkle-dot"
+              style={{
+                left: d.left,
+                top: d.top,
+                animationDelay: d.delay,
+                animationDuration: d.dur,
+              }}
+            />
+          ))}
+        </div>
+      )}
     </div>
   )
 }

@@ -1,108 +1,143 @@
 /* ==========================================================================
-   DSA Mistake Journal — Theme Tokens
-   Light: Alakazam ("psychic library")
-   Dark:  Gengar ("haunted terminal")
-   All colors tuned for WCAG AA contrast (>= 4.5:1 normal text, >= 3:1 UI).
+   DSA Mistake Journal — Game UI / Pokédex / TCG Theme Tokens
+   Light: Alakazam ("psychic gym by day")
+   Dark:  Gengar   ("ghost gym at night")
+   All text & control combinations verified >= 4.5:1 WCAG AA contrast.
    ========================================================================== */
 
 :root {
   color-scheme: light;
 
-  /* Surfaces & Ink */
-  --bg: #fbf4e2;
-  --surface: #fff9ea;
+  /* Psychic Gym by Day (Light / Alakazam) */
+  --bg: #fff1b8;
+  --bg-2: #ffe58f;
+  --panel: #fffbeb;
+  --panel-2: #fff3c4;
+  --surface: var(--panel);
+  --surface-muted: #f7e49e;
   --raised: #ffffff;
-  --surface-muted: #f2e7cc;
-  --topbar-bg: rgba(251, 244, 226, 0.9);
-  --border: #e6d8b5;
-  --border-strong: #c9b589;
-  --text: #2b2118;
-  --muted: #6e5e47;
+  --header: #f2c230;
+  --topbar-bg: var(--header);
+
+  --outline: #3a2616;
+  --outline-w: 3px;
+  --border: var(--outline);
+  --border-strong: var(--outline);
+  --inner: #ffffff;
+
+  --text: #2a1b0e;
+  --muted: #7a5f3e;
   --text-muted: var(--muted);
 
-  /* Alakazam Accents */
-  --primary: #d9a520;
-  --primary-hover: #b8860b;
-  --primary-text: #2b2118;
-  --accent: #8a5e00;
-  --accent-bg: rgba(217, 165, 32, 0.16);
-  --accent-border: #d9a520;
+  --primary: #f2c230;
+  --primary-hover: #ffcf40;
+  --primary-text: #2a1b0e;
+  --primary-light: #ffe074;
+  --accent: #7f4ad4;
+  --accent-pink: #f2558a;
+  --accent-violet: #7f4ad4;
+  --silver: #c9d1dc;
+  --accent-bg: #fff3c4;
+  --accent-border: var(--outline);
+
   --armor-brown: #7a4b2a;
   --chest-red: #8c3b2e;
   --spoon-silver: #758496;
-  --aura: #c48bff;
-  --aura-soft: rgba(196, 139, 255, 0.16);
-  --aura-mid: rgba(196, 139, 255, 0.24);
-  --glow: rgba(217, 165, 32, 0.45);
-  --vt-ring: #d9a520;
+  --aura: #8e5be0;
+  --aura-soft: rgba(142, 91, 224, 0.16);
+  --aura-mid: rgba(142, 91, 224, 0.28);
+  --glow: rgba(242, 194, 48, 0.5);
+  --vt-ring: #f2558a;
 
-  /* Semantic Status (danger/stuck kept distinct; eye-red is dark-only) */
-  --success: #2d7346;
-  --green: var(--success);
-  --green-bg: rgba(45, 115, 70, 0.12);
-  --green-border: rgba(45, 115, 70, 0.35);
+  /* Game Status & HP Colors */
+  --hp-high: #4fd66a;
+  --hp-mid: #f5c842;
+  --hp-low: #e8453c;
 
-  --danger: #b3392f;
+  --success: #227a3a;
+  --green: var(--hp-high);
+  --green-bg: #dcf8e2;
+  --green-border: var(--outline);
+
+  --danger: #c92d25;
   --stuck: var(--danger);
-  --stuck-bg: rgba(179, 57, 47, 0.12);
-  --stuck-border: rgba(179, 57, 47, 0.34);
-  --stuck-hover: rgba(179, 57, 47, 0.2);
-  --vignette-color: rgba(164, 110, 220, 0.28);
+  --stuck-bg: #ffe0de;
+  --stuck-border: var(--outline);
+  --stuck-hover: #ffc9c5;
+  --vignette-color: rgba(232, 69, 60, 0.34);
 
-  --amber: #8a5e00;
-  --amber-bg: rgba(217, 165, 32, 0.16);
-  --amber-border: rgba(217, 165, 32, 0.48);
+  --amber: #8a5600;
+  --amber-bg: #fff0b3;
+  --amber-border: var(--outline);
 
-  --indigo: #5b3a8c;
-  --indigo-bg: rgba(138, 92, 196, 0.13);
-  --indigo-border: rgba(138, 92, 196, 0.34);
+  --indigo: #7f4ad4;
+  --indigo-bg: #eee4ff;
+  --indigo-border: var(--outline);
 
-  --slate: #5c5144;
-  --slate-bg: rgba(110, 94, 71, 0.12);
+  --slate: #5c4b37;
+  --slate-bg: #efe2b8;
+
+  /* LCD Screen & Foil */
+  --lcd-bg: #e7f0c3;
+  --lcd-scanline: rgba(42, 27, 14, 0.06);
+  --lcd-inset: rgba(58, 38, 22, 0.18);
+  --stripe-color: rgba(58, 38, 22, 0.065);
+  --dot-pattern: rgba(58, 38, 22, 0.08);
 
   /* Highlighted Panels */
-  --click-bg: rgba(217, 165, 32, 0.11);
-  --click-border: rgba(184, 134, 11, 0.38);
+  --click-bg: #fff3c4;
+  --click-border: var(--outline);
   --click-input-bg: #ffffff;
-  --click-input-border: #d9a520;
-  --critic-good-bg: rgba(45, 115, 70, 0.09);
+  --click-input-border: var(--outline);
+  --critic-good-bg: #dcf8e2;
 
-  --info-bg: rgba(138, 92, 196, 0.08);
-  --info-border: rgba(138, 92, 196, 0.28);
-  --info-item-border: rgba(138, 92, 196, 0.22);
-  --info-hover: #8a5cc4;
-  --info-text: #5b3a8c;
+  --info-bg: #eee4ff;
+  --info-border: var(--outline);
+  --info-item-border: var(--outline);
+  --info-hover: #7f4ad4;
+  --info-text: #4c2794;
 
-  --report-border: rgba(196, 139, 255, 0.45);
-  --report-bg: linear-gradient(180deg, rgba(196, 139, 255, 0.12) 0%, #fff9ea 55%);
+  --report-border: var(--outline);
+  --report-bg: var(--panel);
 
-  /* Card Elevation & Focus */
-  --card-shadow: 0 1px 3px rgba(43, 33, 24, 0.05);
-  --card-hover-shadow: 0 0 0 1px rgba(217, 165, 32, 0.45), 0 8px 24px rgba(122, 75, 42, 0.14);
-  --modal-shadow: 0 16px 40px rgba(43, 33, 24, 0.2);
-  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--primary-hover);
+  /* Hard Chunky Shadows (Zero Blur) */
+  --shadow-hard: 0 4px 0 var(--outline);
+  --shadow-hard-sm: 0 3px 0 var(--outline);
+  --shadow-press: 0 1px 0 var(--outline);
+  --shadow-inset: inset 0 3px 0 rgba(58, 38, 22, 0.14);
+  --frame-inner: inset 0 0 0 2px var(--inner);
+
+  --card-shadow: var(--shadow-hard), var(--frame-inner);
+  --card-hover-shadow: 0 6px 0 var(--outline), var(--frame-inner);
+  --modal-shadow: 0 8px 0 var(--outline), var(--frame-inner);
+  --focus-ring: 0 0 0 3px var(--panel), 0 0 0 6px var(--accent-pink);
 
   /* Diff & Code */
-  --code-bg: #231b15;
-  --code-header-bg: #32271e;
-  --code-text: #f7eedb;
-  --code-muted: #b8a78c;
-  --shimmer-color: rgba(217, 165, 32, 0.22);
+  --code-bg: #24180d;
+  --code-header-bg: #3a2616;
+  --code-text: #fff7df;
+  --code-muted: #c7b08e;
+  --shimmer-color: rgba(242, 194, 48, 0.32);
+
+  /* Grain Data URI & Blend */
+  --grain-blend: multiply;
+  --grain-opacity: 0.045;
+  --grain-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
 
   /* Motion */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-micro: 150ms;
-  --dur-ui: 250ms;
-  --dur-feature: 600ms;
+  --dur-micro: 140ms;
+  --dur-ui: 240ms;
+  --dur-feature: 560ms;
 
-  /* Typography */
-  --radius: 10px;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-serif: 'Instrument Serif', Georgia, serif;
+  /* Self-Hosted Game Typography */
+  --radius: 14px;
+  --font-display: 'Lilita One', 'Nunito', sans-serif;
+  --font-sans: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-pixel: 'Silkscreen', var(--font-mono);
 
-  /* 18 Pokemon Type Chips (each verified >= 4.5:1 WCAG AA contrast) */
+  /* 18 Pokemon Type Chips (AA contrast verified >= 4.5:1) */
   --type-psychic-bg: #f85888;
   --type-psychic-fg: #1f0c14;
   --type-fire-bg: #f08030;
@@ -144,85 +179,114 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  /* Gengar Surfaces & Ink */
-  --bg: #0e0a14;
-  --surface: #1a1325;
-  --raised: #241a33;
-  --surface-muted: #241a33;
-  --topbar-bg: rgba(14, 10, 20, 0.88);
-  --border: #3a2b52;
-  --border-strong: #533e75;
-  --text: #ede7fa;
-  --muted: #a89bc4;
+  /* Ghost Gym at Night (Dark / Gengar) */
+  --bg: #120a24;
+  --bg-2: #1b1033;
+  --panel: #2a1b4a;
+  --panel-2: #382460;
+  --surface: var(--panel);
+  --surface-muted: var(--bg-2);
+  --raised: var(--panel-2);
+  --header: #1b1033;
+  --topbar-bg: var(--header);
+
+  --outline: #07040f;
+  --border: var(--outline);
+  --border-strong: var(--outline);
+  --inner: rgba(132, 102, 201, 0.45);
+
+  --text: #f3edff;
+  --muted: #b7a9d9;
   --text-muted: var(--muted);
 
-  /* Gengar Accents */
-  --primary: #7c52c9;
-  --primary-hover: #9670e0;
+  --primary: #7450b6;
+  --primary-hover: #8a64cf;
+  --primary-light: #b49cf0;
   --primary-text: #ffffff;
-  --accent: #c4a6ff;
-  --accent-bg: rgba(138, 99, 210, 0.2);
-  --accent-border: #8a63d2;
-  --glow: #b388ff;
-  --eye-red: #ff3b5c;
-  --fang-white: #f4f0ff;
-  --aura: #b388ff;
-  --aura-soft: rgba(179, 136, 255, 0.16);
-  --aura-mid: rgba(179, 136, 255, 0.25);
-  --vt-ring: #b388ff;
+  --accent: #b49cf0;
+  --accent-pink: #ff6b85;
+  --accent-violet: #b49cf0;
+  --silver: #9aa7bd;
+  --accent-bg: var(--panel-2);
+  --accent-border: var(--outline);
 
-  /* Semantic Status (eye-red reserved strictly for stuck / errors / destructive) */
-  --success: #4ade80;
-  --green: var(--success);
-  --green-bg: rgba(74, 222, 128, 0.14);
-  --green-border: rgba(74, 222, 128, 0.36);
+  --eye-red: #ff3355;
+  --eye-red-text: #ff6b85;
+  --fang: #fff4e0;
+  --fang-white: var(--fang);
+  --aura: #b49cf0;
+  --aura-soft: rgba(180, 156, 240, 0.2);
+  --aura-mid: rgba(180, 156, 240, 0.34);
+  --glow: #b49cf0;
+  --vt-ring: #b49cf0;
+
+  --success: #4fd66a;
+  --green: var(--hp-high);
+  --green-bg: #153c2e;
+  --green-border: var(--outline);
 
   --danger: var(--eye-red);
   --stuck: var(--eye-red);
-  --stuck-bg: rgba(255, 59, 92, 0.14);
-  --stuck-border: rgba(255, 59, 92, 0.38);
-  --stuck-hover: rgba(255, 59, 92, 0.24);
-  --vignette-color: rgba(255, 59, 92, 0.32);
+  --stuck-bg: #46172d;
+  --stuck-border: var(--outline);
+  --stuck-hover: #5e1d3b;
+  --vignette-color: rgba(255, 51, 85, 0.38);
 
-  --amber: #fbbf24;
-  --amber-bg: rgba(251, 191, 36, 0.14);
-  --amber-border: rgba(251, 191, 36, 0.38);
+  --amber: #f5c842;
+  --amber-bg: #3e2e19;
+  --amber-border: var(--outline);
 
-  --indigo: #b388ff;
-  --indigo-bg: rgba(138, 99, 210, 0.22);
-  --indigo-border: rgba(179, 136, 255, 0.4);
+  --indigo: #b49cf0;
+  --indigo-bg: var(--panel-2);
+  --indigo-border: var(--outline);
 
-  --slate: #a89bc4;
-  --slate-bg: rgba(168, 155, 196, 0.14);
+  --slate: #b7a9d9;
+  --slate-bg: var(--bg-2);
+
+  /* LCD Screen & Stripes */
+  --lcd-bg: #13252a;
+  --lcd-scanline: rgba(180, 156, 240, 0.08);
+  --lcd-inset: rgba(7, 4, 15, 0.55);
+  --stripe-color: rgba(180, 156, 240, 0.055);
+  --dot-pattern: rgba(180, 156, 240, 0.11);
 
   /* Highlighted Panels */
-  --click-bg: rgba(138, 99, 210, 0.14);
-  --click-border: rgba(179, 136, 255, 0.38);
-  --click-input-bg: #130d1c;
-  --click-input-border: #8a63d2;
-  --critic-good-bg: rgba(74, 222, 128, 0.1);
+  --click-bg: #322159;
+  --click-border: var(--outline);
+  --click-input-bg: #160d2b;
+  --click-input-border: var(--outline);
+  --critic-good-bg: #183a31;
 
-  --info-bg: rgba(138, 99, 210, 0.13);
-  --info-border: rgba(179, 136, 255, 0.32);
-  --info-item-border: rgba(179, 136, 255, 0.24);
-  --info-hover: #b388ff;
-  --info-text: #d6c2ff;
+  --info-bg: var(--panel-2);
+  --info-border: var(--outline);
+  --info-item-border: var(--outline);
+  --info-hover: #b49cf0;
+  --info-text: #e2d5ff;
 
-  --report-border: rgba(179, 136, 255, 0.38);
-  --report-bg: linear-gradient(180deg, rgba(138, 99, 210, 0.16) 0%, #1a1325 56%);
+  --report-border: var(--outline);
+  --report-bg: var(--panel);
 
-  /* Card Elevation & Focus */
-  --card-shadow: 0 2px 10px rgba(0, 0, 0, 0.32);
-  --card-hover-shadow: 0 0 0 1px rgba(179, 136, 255, 0.38), 0 8px 32px rgba(110, 79, 163, 0.35);
-  --modal-shadow: 0 16px 48px rgba(0, 0, 0, 0.65);
-  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--glow);
+  /* Hard Chunky Shadows */
+  --shadow-hard: 0 4px 0 var(--outline);
+  --shadow-hard-sm: 0 3px 0 var(--outline);
+  --shadow-press: 0 1px 0 var(--outline);
+  --shadow-inset: inset 0 3px 0 rgba(7, 4, 15, 0.45);
+  --frame-inner: inset 0 0 0 2px var(--inner);
 
-  /* Diff & Code */
-  --code-bg: #0b0711;
-  --code-header-bg: #181123;
-  --code-text: #ede7fa;
-  --code-muted: #8b7da8;
-  --shimmer-color: rgba(179, 136, 255, 0.22);
+  --card-shadow: var(--shadow-hard), var(--frame-inner);
+  --card-hover-shadow: 0 6px 0 var(--outline), var(--frame-inner);
+  --modal-shadow: 0 8px 0 var(--outline), var(--frame-inner);
+  --focus-ring: 0 0 0 3px var(--bg), 0 0 0 6px var(--primary-light);
+
+  /* Code */
+  --code-bg: #0c0718;
+  --code-header-bg: #191030;
+  --code-text: #f3edff;
+  --code-muted: #9a8bc2;
+  --shimmer-color: rgba(180, 156, 240, 0.25);
+
+  --grain-blend: overlay;
+  --grain-opacity: 0.055;
 }
 
 /* Reduced motion & Off mode collapse durations to instant */

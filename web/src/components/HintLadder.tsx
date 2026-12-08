@@ -121,7 +121,10 @@ export function HintLadder({
   }
 
   return (
-    <section className="hint-card" aria-label="Hint ladder">
+    <section className="hint-card game-panel has-folder-tab" aria-label="Hint ladder">
+      <span className="folder-tab" aria-hidden="true">
+        HINT LADDER
+      </span>
       <div className="hint-head">
         <button type="button" className="hint-toggle" onClick={() => setOpen((o) => !o)}>
           <HelpCircle size={15} />

@@ -53,9 +53,9 @@ export function XPBar({ progress, theme, effects }: XPBarProps) {
 
   return (
     <div className="xpbar-strip" aria-label="Trainer XP and Mastery progress">
-      <div className="xpbar-inner">
+      <div className="xpbar-inner lcd-screen">
         <div className="xpbar-meta">
-          <span className="xpbar-level">Lv. {progress.level}</span>
+          <span className="xpbar-level">LV.{progress.level}</span>
           <span className="xpbar-companion">
             {stageInfo.name} · Mastery {progress.masteryScore}%
           </span>
@@ -70,7 +70,7 @@ export function XPBar({ progress, theme, effects }: XPBarProps) {
           aria-valuemax={100}
         >
           <div
-            className="xpbar-fill"
+            className="xpbar-fill segmented-fill"
             style={{
               transform: `scaleX(${Math.max(0.02, progress.progressPct / 100)})`,
             }}

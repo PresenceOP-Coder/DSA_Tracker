@@ -3,6 +3,7 @@ import { Check, History, Link2, Plus, Sparkles, Zap } from 'lucide-react'
 import { createAttempt, findSimilarAttempts, listPatterns, parseMetaURL } from '../api'
 import { BattleOutcomeMenu } from '../components/BattleOutcomeMenu'
 import { HintLadder } from '../components/HintLadder'
+import { PokeDivider } from '../components/PokeDivider'
 import { TimerBar } from '../components/TimerBar'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
@@ -420,6 +421,8 @@ export function LogAttemptPage({
         </div>
       )}
 
+      <PokeDivider label="Log encounter details" />
+
       <form
         className="journal-form"
         onSubmit={handleSubmit}
@@ -429,7 +432,10 @@ export function LogAttemptPage({
           }
         }}
       >
-        <section className="form-card">
+        <section className="form-card game-panel has-folder-tab">
+          <span className="folder-tab" aria-hidden="true">
+            PROBLEM
+          </span>
           <div className="field-grid">
             <div className="field field-span-2">
               <label htmlFor="problem-url" className="label">
@@ -512,7 +518,10 @@ export function LogAttemptPage({
           </div>
         </section>
 
-        <section className="form-card">
+        <section className="form-card game-panel has-folder-tab">
+          <span className="folder-tab" aria-hidden="true">
+            OUTCOME &amp; CLICK
+          </span>
           <div className="field-grid">
             <div className="field field-span-2">
               <label className="label">
@@ -620,7 +629,10 @@ export function LogAttemptPage({
         </section>
 
         {!draft.quickMode && (
-          <section className="form-card">
+          <section className="form-card game-panel has-folder-tab">
+            <span className="folder-tab" aria-hidden="true">
+              TAGS &amp; CODE
+            </span>
             <div className="field-grid">
               <div className="field field-span-2">
                 <label htmlFor="pattern-input" className="label">

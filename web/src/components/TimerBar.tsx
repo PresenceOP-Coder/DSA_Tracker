@@ -45,6 +45,14 @@ export function TimerBar({
   const mascot = getMascotStageAssets(theme, stage)
 
   useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('dsa:timer-state', {
+        detail: { running: isRunning, stuck: stuckEvents.length > 0 },
+      })
+    )
+  }, [isRunning, stuckEvents.length])
+
+  useEffect(() => {
     if (capturingStuck) {
       noteInputRef.current?.focus()
     }
@@ -84,9 +92,12 @@ export function TimerBar({
     <>
       {vignetteFlash && <div className="stuck-vignette" aria-hidden="true" />}
       <section
-        className={`timer-card ${cardShake ? 'timer-card-shake' : ''}`}
+        className={`timer-card game-panel has-folder-tab ${cardShake ? 'timer-card-shake' : ''}`}
         aria-label="Problem timer"
       >
+        <span className="folder-tab" aria-hidden="true">
+          SESSION TIMER
+        </span>
         <div className="timer-row">
           <div className="timer-left">
             <div className={`timer-sprite-wrap ${startled ? 'is-startled' : isRunning && effects !== 'off' ? 'is-walking' : ''}`}>
@@ -104,7 +115,6 @@ export function TimerBar({
                 </span>
               )}
             </div>
-            <span className="timer-label">Session timer</span>
             {editingMinutes ? (
               <form
                 className="timer-edit-form"
@@ -129,7 +139,7 @@ export function TimerBar({
             ) : (
               <button
                 type="button"
-                className={`timer-clock ${isRunning ? 'is-running' : ''}`}
+                className={`timer-clock lcd-screen ${isRunning ? 'is-running' : ''}`}
                 title="Click to set minutes manually"
               onClick={() => {
                 setMinInput(elapsedSec > 0 ? String(Math.round((elapsedSec / 60) * 10) / 10) : '')

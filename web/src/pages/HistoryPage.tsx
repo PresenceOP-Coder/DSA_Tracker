@@ -490,7 +490,10 @@ export function HistoryPage({
         </div>
 
         {selected && (
-          <aside className="detail-panel" aria-label="Attempt details">
+          <aside className="detail-panel game-panel has-folder-tab" aria-label="Attempt details">
+            <span className="folder-tab" aria-hidden="true">
+              POKÉDEX ENTRY
+            </span>
             <div className="detail-header">
               <div>
                 <div className="detail-badges">

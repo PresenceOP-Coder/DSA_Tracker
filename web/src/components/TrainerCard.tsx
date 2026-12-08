@@ -134,10 +134,13 @@ export function TrainerCard({ progress, theme, effects }: TrainerCardProps) {
 
   return (
     <section
-      className={`trainer-card stagger-enter ${effects === 'full' ? 'tilt-card' : ''}`}
+      className={`trainer-card game-panel has-folder-tab stagger-enter ${effects === 'full' ? 'tilt-card' : ''}`}
       aria-label="Trainer card and mastery badges"
       {...tilt}
     >
+      <span className="folder-tab" aria-hidden="true">
+        TRAINER CARD
+      </span>
       <div className="trainer-card-main">
         <div
           className={`trainer-art-stage ${

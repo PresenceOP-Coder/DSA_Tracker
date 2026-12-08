@@ -49,7 +49,7 @@ export function HPBar({
           aria-valuemax={100}
         >
           <div
-            className={`hpbar-fill ${band}`}
+            className={`hpbar-fill segmented-fill ${band}`}
             style={{ transform: `scaleX(${renderValue / 100})` }}
           />
         </div>

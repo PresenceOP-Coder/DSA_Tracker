@@ -110,7 +110,13 @@ export function AnalysisPanel({ attempt, effects = 'full', onUpdated }: Analysis
   }
 
   return (
-    <section className="ai-panel" aria-label="AI analysis and click critic">
+    <section
+      className="ai-panel game-panel has-folder-tab"
+      aria-label="AI analysis and click critic"
+    >
+      <span className="folder-tab" aria-hidden="true">
+        AI DIAGNOSIS
+      </span>
       <div className="ai-panel-head">
         <div className="ai-title-wrap">
           <Bot size={16} />
