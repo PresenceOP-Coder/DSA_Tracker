@@ -1,4 +1,6 @@
 # Build artifacts & local data
+.env
+.env.local
 data/
 *.db
 *.db-wal
