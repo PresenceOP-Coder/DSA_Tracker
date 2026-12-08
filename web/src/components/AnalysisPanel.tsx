@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Bot, Check, Edit3, RefreshCw, Sparkles } from 'lucide-react'
-import { analyzeAttempt, getHealth, submitAnalysisVerdict } from '../api'
+import { analyzeAttempt, getAISettings, submitAnalysisVerdict } from '../api'
 import {
   BUG_CLASSES,
   MISTAKE_TAXONOMY,
@@ -15,7 +15,6 @@ interface AnalysisPanelProps {
 
 export function AnalysisPanel({ attempt, onUpdated }: AnalysisPanelProps) {
   const [aiEnabled, setAiEnabled] = useState<boolean | null>(null)
-  const [aiModel, setAiModel] = useState<string>('')
   const [analyzing, setAnalyzing] = useState(false)
   const [savingVerdict, setSavingVerdict] = useState(false)
   const [overriding, setOverriding] = useState(false)
@@ -29,13 +28,12 @@ export function AnalysisPanel({ attempt, onUpdated }: AnalysisPanelProps) {
   const [applyToAttempt, setApplyToAttempt] = useState(true)
 
   useEffect(() => {
-    getHealth()
-      .then((h) => {
-        setAiEnabled(h.ai_enabled)
-        setAiModel(h.ai_model ?? '')
+    getAISettings()
+      .then((s) => {
+        setAiEnabled(s.configured)
       })
       .catch(() => setAiEnabled(false))
-  }, [])
+  }, [attempt.id])
 
   useEffect(() => {
     setOverriding(false)
@@ -126,8 +124,8 @@ export function AnalysisPanel({ attempt, onUpdated }: AnalysisPanelProps) {
 
       {aiEnabled === false && !latest && (
         <p className="muted-sm ai-hint">
-          Set <code>ANTHROPIC_API_KEY</code> before starting the server to enable automatic and
-          on-demand Claude analysis{aiModel ? ` (${aiModel})` : ''}.
+          Add your Anthropic, OpenAI, or Gemini API key via the <strong>AI Key</strong> button in
+          the top bar to enable Click Critic &amp; diagnosis.
         </p>
       )}
 

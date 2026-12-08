@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronUp, HelpCircle } from 'lucide-react'
-import { getHealth, requestHint } from '../api'
+import { getAISettings, requestHint } from '../api'
 import type { HintResponse } from '../types'
 
 const LEVEL_NAMES = ['Pattern category', 'Data structure / state', 'Key observation']
@@ -12,6 +12,7 @@ interface HintLadderProps {
   firstInstinct: string
   stuckReason: string
   hints: HintResponse[]
+  refreshToken?: number
   onHintReceived: (hint: HintResponse) => void
 }
 
@@ -22,6 +23,7 @@ export function HintLadder({
   firstInstinct,
   stuckReason,
   hints,
+  refreshToken,
   onHintReceived,
 }: HintLadderProps) {
   const [open, setOpen] = useState(hints.length > 0)
@@ -30,10 +32,10 @@ export function HintLadder({
   const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
-    getHealth()
-      .then((h) => setAiEnabled(h.ai_enabled))
+    getAISettings()
+      .then((s) => setAiEnabled(s.configured))
       .catch(() => setAiEnabled(false))
-  }, [])
+  }, [refreshToken])
 
   const nextLevel = hints.length + 1
   const canRequestNext = nextLevel <= 3 && (title.trim() !== '' || url.trim() !== '')
@@ -98,7 +100,8 @@ export function HintLadder({
         <div className="hint-body">
           {aiEnabled === false && hints.length === 0 && (
             <p className="muted-sm" style={{ margin: 0 }}>
-              Set <code>ANTHROPIC_API_KEY</code> on the server to unlock 3-level non-spoiler hints.
+              Add your Anthropic, OpenAI, or Gemini API key via the <strong>AI Key</strong> button
+              in the top bar to unlock 3-level non-spoiler hints.
             </p>
           )}
           {err && <div className="banner banner-error">{err}</div>}

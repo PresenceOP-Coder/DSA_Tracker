@@ -322,6 +322,16 @@ export interface AppConfig {
   ai_enabled: boolean
 }
 
+export type AIProvider = 'anthropic' | 'openai' | 'gemini'
+
+export interface AISettingsStatus {
+  configured: boolean
+  source: 'user' | 'server' | 'none'
+  provider: AIProvider
+  model: string
+  masked_key: string
+}
+
 export interface SimilarAttempt {
   attempt_id: number
   problem_title: string

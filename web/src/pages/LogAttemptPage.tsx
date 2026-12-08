@@ -77,11 +77,17 @@ function loadDraft(): DraftState {
 
 interface LogAttemptPageProps {
   prefill: ProblemPrefill | null
+  refreshToken?: number
   onPrefillConsumed: () => void
   onCreated: (attempt: Attempt) => void
 }
 
-export function LogAttemptPage({ prefill, onPrefillConsumed, onCreated }: LogAttemptPageProps) {
+export function LogAttemptPage({
+  prefill,
+  refreshToken,
+  onPrefillConsumed,
+  onCreated,
+}: LogAttemptPageProps) {
   const [draft, setDraft] = useState<DraftState>(loadDraft)
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [knownPatterns, setKnownPatterns] = useState<string[]>([])
@@ -350,6 +356,7 @@ export function LogAttemptPage({ prefill, onPrefillConsumed, onCreated }: LogAtt
         firstInstinct={draft.firstInstinct}
         stuckReason={draft.stuckReason}
         hints={draft.hints}
+        refreshToken={refreshToken}
         onHintReceived={(h) =>
           setDraft((prev) => ({
             ...prev,

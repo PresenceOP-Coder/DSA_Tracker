@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
-import { BarChart3, BookOpen, History, Layers, LogOut, Moon, PenLine, Sun } from 'lucide-react'
-import { getAppConfig, getDueReviews, listAttempts, setAuthTokenProvider } from './api'
+import {
+  BarChart3,
+  BookOpen,
+  History,
+  KeyRound,
+  Layers,
+  LogOut,
+  Moon,
+  PenLine,
+  Sun,
+} from 'lucide-react'
+import { getAISettings, getAppConfig, getDueReviews, listAttempts, setAuthTokenProvider } from './api'
+import { AISettingsModal } from './components/AISettingsModal'
 import { AuthGate } from './components/AuthGate'
 import { HistoryPage } from './pages/HistoryPage'
 import { InsightsPage } from './pages/InsightsPage'
@@ -40,6 +51,8 @@ export function App() {
   const [dueCount, setDueCount] = useState<number>(0)
   const [refreshToken, setRefreshToken] = useState(0)
   const [prefill, setPrefill] = useState<ProblemPrefill | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [aiConfigured, setAiConfigured] = useState(false)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -103,6 +116,9 @@ export function App() {
       .catch(() => {})
     getDueReviews(false)
       .then((res) => setDueCount(res.due_count))
+      .catch(() => {})
+    getAISettings()
+      .then((s) => setAiConfigured(s.configured))
       .catch(() => {})
   }, [canLoadData])
 
@@ -185,6 +201,16 @@ export function App() {
           <div className="user-bar">
             <button
               type="button"
+              className="btn btn-secondary btn-sm ai-key-btn"
+              onClick={() => setSettingsOpen(true)}
+              title="Configure your personal AI API key (Claude, OpenAI, or Gemini)"
+            >
+              <KeyRound size={14} />
+              AI Key
+              <span className={`ai-dot ${aiConfigured ? 'on' : ''}`} />
+            </button>
+            <button
+              type="button"
               className="icon-btn"
               onClick={toggleTheme}
               title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
@@ -214,6 +240,7 @@ export function App() {
         {tab === 'log' && (
           <LogAttemptPage
             prefill={prefill}
+            refreshToken={refreshToken}
             onPrefillConsumed={clearPrefill}
             onCreated={bumpRefresh}
           />
@@ -230,6 +257,15 @@ export function App() {
           <HistoryPage refreshToken={refreshToken} onDeleted={bumpRefresh} />
         )}
       </main>
+
+      <AISettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onChanged={(s) => {
+          setAiConfigured(s.configured)
+          bumpRefresh()
+        }}
+      />
     </div>
   )
 }

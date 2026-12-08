@@ -10,7 +10,7 @@ import {
   Repeat,
   Target,
 } from 'lucide-react'
-import { generateReport, getHealth, getInsights, getLatestReport } from '../api'
+import { generateReport, getAISettings, getInsights, getLatestReport } from '../api'
 import { formatDuration, outcomeLabel, type AggregateReport, type InsightsReport } from '../types'
 
 interface InsightsPageProps {
@@ -37,13 +37,13 @@ export function InsightsPage({ refreshToken }: InsightsPageProps) {
     Promise.all([
       getInsights(),
       getLatestReport().catch(() => null),
-      getHealth().catch(() => ({ status: 'ok', ai_enabled: false })),
+      getAISettings().catch(() => ({ configured: false })),
     ])
-      .then(([ins, rep, health]) => {
+      .then(([ins, rep, aiCfg]) => {
         if (!active) return
         setReport(ins)
         setAiReport(rep)
-        setAiEnabled(health.ai_enabled)
+        setAiEnabled(aiCfg.configured)
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load insights')
@@ -141,7 +141,7 @@ export function InsightsPage({ refreshToken }: InsightsPageProps) {
             {!aiReport ? (
               <p className="muted-sm" style={{ margin: '8px 0 0' }}>
                 {aiEnabled === false
-                  ? 'Set ANTHROPIC_API_KEY on the server to generate weekly AI synthesis and targeted practice plans.'
+                  ? 'Add your Anthropic, OpenAI, or Gemini API key via the AI Key button in the top bar to generate AI coaching reports.'
                   : 'No aggregate report generated yet. Click "Generate report" to analyze your last 40 attempts.'}
               </p>
             ) : (

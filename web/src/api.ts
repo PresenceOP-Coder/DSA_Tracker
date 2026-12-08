@@ -1,5 +1,7 @@
 import type {
   AIAnalysis,
+  AIProvider,
+  AISettingsStatus,
   AggregateReport,
   AppConfig,
   Attempt,
@@ -174,5 +176,26 @@ export async function requestHint(payload: HintRequestPayload): Promise<HintResp
   return request<HintResponse>('/api/hints', {
     method: 'POST',
     body: JSON.stringify(payload),
+  })
+}
+
+export async function getAISettings(): Promise<AISettingsStatus> {
+  return request<AISettingsStatus>('/api/settings/ai')
+}
+
+export async function saveAISettings(payload: {
+  provider: AIProvider
+  api_key: string
+  model: string
+}): Promise<AISettingsStatus> {
+  return request<AISettingsStatus>('/api/settings/ai', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function deleteAISettings(): Promise<AISettingsStatus> {
+  return request<AISettingsStatus>('/api/settings/ai', {
+    method: 'DELETE',
   })
 }
