@@ -3,15 +3,19 @@ package main
 import (
 	"context"
 	"embed"
+	"errors"
 	"flag"
 	"io/fs"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"dsa-tracker/internal/ai"
 	"dsa-tracker/internal/api"
+	"dsa-tracker/internal/auth"
 	"dsa-tracker/internal/db"
 )
 
@@ -25,14 +29,19 @@ func main() {
 	}
 	defaultAddr := os.Getenv("DSA_ADDR")
 	if defaultAddr == "" {
-		defaultAddr = "127.0.0.1:8080"
+		if port := os.Getenv("PORT"); port != "" {
+			defaultAddr = "0.0.0.0:" + port
+		} else {
+			defaultAddr = "127.0.0.1:8080"
+		}
 	}
 
-	dbPath := flag.String("db", defaultDB, "path to SQLite database file")
+	dbPath := flag.String("db", defaultDB, "path to SQLite database file (ignored if DATABASE_URL is set)")
 	addr := flag.String("addr", defaultAddr, "HTTP listen address")
 	flag.Parse()
 
-	conn, err := db.Open(*dbPath)
+	databaseURL := os.Getenv("DATABASE_URL")
+	conn, dialect, err := db.OpenAuto(databaseURL, *dbPath)
 	if err != nil {
 		log.Fatalf("failed to open database: %v", err)
 	}
@@ -43,21 +52,30 @@ func main() {
 		log.Fatalf("failed to load embedded frontend: %v", err)
 	}
 
-	store := db.NewStore(conn)
+	store := db.NewStoreWithDialect(conn, dialect)
+	verifier := auth.NewSupabaseVerifierFromEnv()
 	analyzer := ai.NewClaudeClientFromEnv()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	var worker *ai.Worker
 	if analyzer.Enabled() {
 		worker = ai.NewWorker(analyzer, store, 64)
 		defer worker.Close()
-		schedCtx, cancelSched := context.WithCancel(context.Background())
-		defer cancelSched()
-		ai.StartWeeklyScheduler(schedCtx, analyzer, store)
+		ai.StartWeeklyScheduler(ctx, analyzer, store)
 		log.Printf("AI analysis worker & weekly report scheduler enabled (model: %s)", analyzer.ModelName())
 	} else {
 		log.Printf("AI analysis disabled (set ANTHROPIC_API_KEY to enable)")
 	}
 
-	srv := api.NewServerWithAI(store, staticFS, analyzer, worker)
+	if verifier.Enabled() {
+		log.Printf("Supabase auth enabled")
+	} else {
+		log.Printf("Auth disabled (single local user mode; set SUPABASE_URL + SUPABASE_ANON_KEY / SUPABASE_JWT_SECRET to enable)")
+	}
+
+	srv := api.NewServerFull(store, staticFS, analyzer, worker, verifier)
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
@@ -65,8 +83,15 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	log.Printf("DSA Mistake Journal listening on http://%s (db: %s)", *addr, *dbPath)
-	if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = httpSrv.Shutdown(shutdownCtx)
+	}()
+
+	log.Printf("DSA Mistake Journal listening on http://%s (db dialect: %s)", *addr, dialect)
+	if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("server error: %v", err)
 	}
 }

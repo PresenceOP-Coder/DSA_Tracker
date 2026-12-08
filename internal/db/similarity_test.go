@@ -11,8 +11,9 @@ func TestSimilaritySearch(t *testing.T) {
 	store, cleanup := newTestStore(t)
 	defer cleanup()
 	ctx := context.Background()
+	u := "user-sim"
 
-	a1, err := store.CreateAttempt(ctx, model.CreateAttemptInput{
+	a1, err := store.CreateAttempt(ctx, u, model.CreateAttemptInput{
 		Title:         "3. Longest Substring Without Repeating Characters",
 		Outcome:       "hint",
 		FirstInstinct: "Nested loops over substrings",
@@ -25,7 +26,7 @@ func TestSimilaritySearch(t *testing.T) {
 		t.Fatalf("a1: %v", err)
 	}
 
-	_, err = store.CreateAttempt(ctx, model.CreateAttemptInput{
+	_, err = store.CreateAttempt(ctx, u, model.CreateAttemptInput{
 		Title:       "Coin Change",
 		Outcome:     "solo",
 		Click:       "Bottom-up DP table initialized with amount + 1",
@@ -37,7 +38,7 @@ func TestSimilaritySearch(t *testing.T) {
 	}
 
 	// Similar search for a new sliding window attempt with overlapping click/stuck reasoning.
-	matches, err := store.FindSimilar(ctx, model.SimilarSearchInput{
+	matches, err := store.FindSimilar(ctx, u, model.SimilarSearchInput{
 		Click:       "Move left pointer past lastSeen index on duplicate",
 		StuckReason: "Left pointer falls behind on duplicate character",
 		MistakeType: "Implementation bug",

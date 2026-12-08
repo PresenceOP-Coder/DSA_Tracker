@@ -24,7 +24,8 @@ func TestCreateAndFilterAttempts(t *testing.T) {
 
 	dur1 := 900
 	conf1 := 4
-	a1, err := store.CreateAttempt(ctx, model.CreateAttemptInput{
+	u1 := "user-alpha"
+	a1, err := store.CreateAttempt(ctx, u1, model.CreateAttemptInput{
 		Platform:      "LeetCode",
 		Title:         "3. Longest Substring Without Repeating Characters",
 		URL:           "https://leetcode.com/problems/longest-substring-without-repeating-characters/",
@@ -66,7 +67,7 @@ func TestCreateAndFilterAttempts(t *testing.T) {
 	}
 
 	// Second attempt on same URL reuses problem row; URL-less problems do not collide.
-	a2, err := store.CreateAttempt(ctx, model.CreateAttemptInput{
+	a2, err := store.CreateAttempt(ctx, u1, model.CreateAttemptInput{
 		Title:       "Coin Change",
 		Difficulty:  "Medium",
 		Outcome:     "solo",
@@ -82,7 +83,7 @@ func TestCreateAndFilterAttempts(t *testing.T) {
 	}
 
 	// Filter by pattern case-insensitively.
-	byPattern, err := store.ListAttempts(ctx, model.AttemptFilter{Pattern: "sliding window"})
+	byPattern, err := store.ListAttempts(ctx, u1, model.AttemptFilter{Pattern: "sliding window"})
 	if err != nil {
 		t.Fatalf("list by pattern: %v", err)
 	}
@@ -91,7 +92,7 @@ func TestCreateAndFilterAttempts(t *testing.T) {
 	}
 
 	// Filter by query + mistake type.
-	filtered, err := store.ListAttempts(ctx, model.AttemptFilter{
+	filtered, err := store.ListAttempts(ctx, u1, model.AttemptFilter{
 		Query:       "lastSeen",
 		MistakeType: "Wrong pattern or approach",
 		Outcome:     "hint",
@@ -106,7 +107,7 @@ func TestCreateAndFilterAttempts(t *testing.T) {
 
 	// Update click and patterns.
 	newClick := "Move left pointer past previous index of repeated char"
-	updated, err := store.UpdateAttempt(ctx, a1.ID, model.UpdateAttemptInput{
+	updated, err := store.UpdateAttempt(ctx, u1, a1.ID, model.UpdateAttemptInput{
 		Click:    &newClick,
 		Patterns: []string{"Sliding Window"},
 	})
@@ -123,7 +124,7 @@ func TestValidationErrors(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 
-	_, err := store.CreateAttempt(ctx, model.CreateAttemptInput{
+	_, err := store.CreateAttempt(ctx, "user-alpha", model.CreateAttemptInput{
 		Title:   "Two Sum",
 		Outcome: "solo",
 		Click:   "",
@@ -132,7 +133,7 @@ func TestValidationErrors(t *testing.T) {
 		t.Fatalf("expected ErrValidation for empty click, got %v", err)
 	}
 
-	_, err = store.CreateAttempt(ctx, model.CreateAttemptInput{
+	_, err = store.CreateAttempt(ctx, "user-alpha", model.CreateAttemptInput{
 		Title:       "Two Sum",
 		Outcome:     "solo",
 		Click:       "Use a hash map for complements",
@@ -140,5 +141,50 @@ func TestValidationErrors(t *testing.T) {
 	})
 	if !errors.Is(err, ErrValidation) {
 		t.Fatalf("expected ErrValidation for invalid mistake_type, got %v", err)
+	}
+}
+
+func TestMultiUserIsolationAndRebind(t *testing.T) {
+	store, cleanup := newTestStore(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	// Verify Postgres placeholder rebind helper.
+	pgStore := NewStoreWithDialect(store.db, DialectPostgres)
+	if got := pgStore.q("SELECT * FROM attempts WHERE user_id = ? AND id = ?"); got != "SELECT * FROM attempts WHERE user_id = $1 AND id = $2" {
+		t.Fatalf("unexpected postgres rebind: %s", got)
+	}
+
+	// Both users can log the exact same URL independently.
+	a1, err := store.CreateAttempt(ctx, "user-a", model.CreateAttemptInput{
+		URL:      "https://leetcode.com/problems/two-sum/",
+		Title:    "Two Sum",
+		Outcome:  "solo",
+		Click:    "Hash map stores value -> index",
+		Patterns: []string{"Hash Map"},
+	})
+	if err != nil {
+		t.Fatalf("user-a create: %v", err)
+	}
+	a2, err := store.CreateAttempt(ctx, "user-b", model.CreateAttemptInput{
+		URL:      "https://leetcode.com/problems/two-sum/",
+		Title:    "Two Sum",
+		Outcome:  "hint",
+		Click:    "Check complement before inserting current index",
+		Patterns: []string{"Array"},
+	})
+	if err != nil {
+		t.Fatalf("user-b create: %v", err)
+	}
+
+	if _, err := store.GetAttempt(ctx, "user-b", a1.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound when user-b reads user-a attempt, got %v", err)
+	}
+	if err := store.DeleteAttempt(ctx, "user-a", a2.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound when user-a deletes user-b attempt, got %v", err)
+	}
+	listA, err := store.ListAttempts(ctx, "user-a", model.AttemptFilter{})
+	if err != nil || len(listA) != 1 || listA[0].ID != a1.ID {
+		t.Fatalf("unexpected user-a list: %+v err=%v", listA, err)
 	}
 }

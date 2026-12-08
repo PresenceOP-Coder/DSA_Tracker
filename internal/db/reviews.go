@@ -29,24 +29,31 @@ func computeNextIntervals(intervalDays, ease float64, reps int, now time.Time) m
 	}
 }
 
-func (s *Store) ListDueReviews(ctx context.Context, now time.Time, includeAll bool) (*model.DueReviewsResponse, error) {
+func (s *Store) ListDueReviews(ctx context.Context, userID string, now time.Time, includeAll bool) (*model.DueReviewsResponse, error) {
+	userID = normUser(userID)
 	nowUTC := now.UTC()
 
 	var totalCards int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM reviews`).Scan(&totalCards); err != nil {
+	if err := s.db.QueryRowContext(ctx,
+		s.q(`SELECT COUNT(*) FROM reviews r JOIN attempts a ON a.id = r.attempt_id WHERE a.user_id = ?`),
+		userID,
+	).Scan(&totalCards); err != nil {
 		return nil, err
 	}
 
 	var dueCount int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM reviews WHERE due_at <= ?`, nowUTC).Scan(&dueCount); err != nil {
+	if err := s.db.QueryRowContext(ctx,
+		s.q(`SELECT COUNT(*) FROM reviews r JOIN attempts a ON a.id = r.attempt_id WHERE a.user_id = ? AND r.due_at <= ?`),
+		userID, nowUTC,
+	).Scan(&dueCount); err != nil {
 		return nil, err
 	}
 
 	var nextDueAt *time.Time
 	var nextDue time.Time
 	err := s.db.QueryRowContext(ctx,
-		`SELECT due_at FROM reviews WHERE due_at > ? ORDER BY due_at ASC LIMIT 1`,
-		nowUTC,
+		s.q(`SELECT r.due_at FROM reviews r JOIN attempts a ON a.id = r.attempt_id WHERE a.user_id = ? AND r.due_at > ? ORDER BY r.due_at ASC LIMIT 1`),
+		userID, nowUTC,
 	).Scan(&nextDue)
 	if err == nil {
 		t := nextDue.UTC()
@@ -63,16 +70,17 @@ func (s *Store) ListDueReviews(ctx context.Context, now time.Time, includeAll bo
 		p.id, p.platform, p.title, p.url, p.difficulty, p.created_at
 	FROM reviews r
 	JOIN attempts a ON a.id = r.attempt_id
-	JOIN problems p ON p.id = a.problem_id`
+	JOIN problems p ON p.id = a.problem_id
+	WHERE a.user_id = ?`
 
-	var args []any
+	args := []any{userID}
 	if !includeAll {
-		query += ` WHERE r.due_at <= ?`
+		query += ` AND r.due_at <= ?`
 		args = append(args, nowUTC)
 	}
 	query += ` ORDER BY r.due_at ASC, r.id ASC`
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := s.db.QueryContext(ctx, s.q(query), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +175,8 @@ func (s *Store) ListDueReviews(ctx context.Context, now time.Time, includeAll bo
 	}, nil
 }
 
-func (s *Store) AnswerReview(ctx context.Context, reviewID int64, rawRating string, now time.Time) (*model.ReviewCard, error) {
+func (s *Store) AnswerReview(ctx context.Context, userID string, reviewID int64, rawRating string, now time.Time) (*model.ReviewCard, error) {
+	userID = normUser(userID)
 	rating, err := review.ParseRating(rawRating)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrValidation, err.Error())
@@ -181,8 +190,11 @@ func (s *Store) AnswerReview(ctx context.Context, reviewID int64, rawRating stri
 		reps         int
 	)
 	err = s.db.QueryRowContext(ctx,
-		`SELECT attempt_id, interval_days, ease, repetitions FROM reviews WHERE id = ?`,
-		reviewID,
+		s.q(`SELECT r.attempt_id, r.interval_days, r.ease, r.repetitions
+			FROM reviews r
+			JOIN attempts a ON a.id = r.attempt_id
+			WHERE r.id = ? AND a.user_id = ?`),
+		reviewID, userID,
 	).Scan(&attemptID, &intervalDays, &ease, &reps)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -201,15 +213,15 @@ func (s *Store) AnswerReview(ctx context.Context, reviewID int64, rawRating stri
 	}
 
 	if _, err := s.db.ExecContext(ctx,
-		`UPDATE reviews
+		s.q(`UPDATE reviews
 		SET due_at = ?, interval_days = ?, ease = ?, repetitions = ?, last_result = ?, last_reviewed_at = ?
-		WHERE id = ?`,
+		WHERE id = ?`),
 		res.DueAt, res.IntervalDays, res.Ease, res.Repetitions, string(rating), nowUTC, reviewID,
 	); err != nil {
 		return nil, err
 	}
 
-	attempt, err := s.GetAttempt(ctx, attemptID)
+	attempt, err := s.GetAttempt(ctx, userID, attemptID)
 	if err != nil {
 		return nil, err
 	}

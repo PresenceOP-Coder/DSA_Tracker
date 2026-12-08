@@ -12,8 +12,9 @@ func TestReviewsDueAndAnswer(t *testing.T) {
 	store, cleanup := newTestStore(t)
 	defer cleanup()
 	ctx := context.Background()
+	u := "user-rev"
 
-	attempt, err := store.CreateAttempt(ctx, model.CreateAttemptInput{
+	attempt, err := store.CreateAttempt(ctx, u, model.CreateAttemptInput{
 		Title:         "Merge Intervals",
 		Difficulty:    "Medium",
 		Outcome:       "hint",
@@ -28,7 +29,7 @@ func TestReviewsDueAndAnswer(t *testing.T) {
 
 	now := time.Now().UTC()
 	// Initially due in 24h, so due now = 0, total = 1.
-	resNow, err := store.ListDueReviews(ctx, now, false)
+	resNow, err := store.ListDueReviews(ctx, u, now, false)
 	if err != nil {
 		t.Fatalf("list due now: %v", err)
 	}
@@ -38,7 +39,7 @@ func TestReviewsDueAndAnswer(t *testing.T) {
 
 	// 25 hours later, card is due.
 	later := now.Add(25 * time.Hour)
-	resDue, err := store.ListDueReviews(ctx, later, false)
+	resDue, err := store.ListDueReviews(ctx, u, later, false)
 	if err != nil {
 		t.Fatalf("list due later: %v", err)
 	}
@@ -51,7 +52,7 @@ func TestReviewsDueAndAnswer(t *testing.T) {
 	}
 
 	// Answer "again" -> resolve_blind becomes true, due in 1 day.
-	answered, err := store.AnswerReview(ctx, card.ID, "again", later)
+	answered, err := store.AnswerReview(ctx, u, card.ID, "again", later)
 	if err != nil {
 		t.Fatalf("answer again: %v", err)
 	}
@@ -60,7 +61,7 @@ func TestReviewsDueAndAnswer(t *testing.T) {
 	}
 
 	// No longer due right after answering.
-	afterAnswer, err := store.ListDueReviews(ctx, later, false)
+	afterAnswer, err := store.ListDueReviews(ctx, u, later, false)
 	if err != nil {
 		t.Fatalf("list after answer: %v", err)
 	}

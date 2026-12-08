@@ -11,8 +11,9 @@ func TestAnalysesAndVerdictOverrides(t *testing.T) {
 	store, cleanup := newTestStore(t)
 	defer cleanup()
 	ctx := context.Background()
+	u := "user-an"
 
-	attempt, err := store.CreateAttempt(ctx, model.CreateAttemptInput{
+	attempt, err := store.CreateAttempt(ctx, u, model.CreateAttemptInput{
 		Title:       "Binary Search",
 		Outcome:     "hint",
 		Click:       "Use mid = l + (r-l)/2 and r = mid when searching lower bound",
@@ -23,7 +24,7 @@ func TestAnalysesAndVerdictOverrides(t *testing.T) {
 	}
 
 	failing := "[1, 2], target=2"
-	saved, err := store.SaveAttemptAnalysis(ctx, attempt.ID, model.AttemptAnalysisResult{
+	saved, err := store.SaveAttemptAnalysis(ctx, u, attempt.ID, model.AttemptAnalysisResult{
 		SuggestedMistakeType: "Missed edge case",
 		RootCause:            "Off-by-one loop condition missed single element.",
 		BugClass:             "off_by_one",
@@ -40,7 +41,7 @@ func TestAnalysesAndVerdictOverrides(t *testing.T) {
 	}
 
 	// Override verdict and apply to attempt.
-	updated, err := store.SetAnalysisVerdict(ctx, saved.ID, VerdictInput{
+	updated, err := store.SetAnalysisVerdict(ctx, u, saved.ID, VerdictInput{
 		Status:         "overridden",
 		MistakeType:    "Wrong pattern or approach",
 		BugClass:       "logic_error",
@@ -55,7 +56,7 @@ func TestAnalysesAndVerdictOverrides(t *testing.T) {
 	}
 
 	// Attempt should reflect updated mistake_type and include analysis in GetAttempt.
-	gotAttempt, err := store.GetAttempt(ctx, attempt.ID)
+	gotAttempt, err := store.GetAttempt(ctx, u, attempt.ID)
 	if err != nil {
 		t.Fatalf("GetAttempt: %v", err)
 	}
@@ -67,7 +68,7 @@ func TestAnalysesAndVerdictOverrides(t *testing.T) {
 	}
 
 	// Few-shot overrides list should include this correction.
-	overrides, err := store.ListRecentOverrides(ctx, 3)
+	overrides, err := store.ListRecentOverrides(ctx, u, 3)
 	if err != nil {
 		t.Fatalf("ListRecentOverrides: %v", err)
 	}

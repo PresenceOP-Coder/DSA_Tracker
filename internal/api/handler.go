@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"dsa-tracker/internal/ai"
+	"dsa-tracker/internal/auth"
 	"dsa-tracker/internal/db"
 	"dsa-tracker/internal/meta"
 	"dsa-tracker/internal/model"
@@ -20,19 +21,25 @@ type Server struct {
 	staticFS fs.FS
 	analyzer ai.Analyzer
 	worker   *ai.Worker
+	verifier *auth.Verifier
 	mux      *http.ServeMux
 }
 
 func NewServer(store *db.Store, staticFS fs.FS) *Server {
-	return NewServerWithAI(store, staticFS, nil, nil)
+	return NewServerFull(store, staticFS, nil, nil, nil)
 }
 
 func NewServerWithAI(store *db.Store, staticFS fs.FS, analyzer ai.Analyzer, worker *ai.Worker) *Server {
+	return NewServerFull(store, staticFS, analyzer, worker, nil)
+}
+
+func NewServerFull(store *db.Store, staticFS fs.FS, analyzer ai.Analyzer, worker *ai.Worker, verifier *auth.Verifier) *Server {
 	s := &Server{
 		store:    store,
 		staticFS: staticFS,
 		analyzer: analyzer,
 		worker:   worker,
+		verifier: verifier,
 		mux:      http.NewServeMux(),
 	}
 	s.routes()
@@ -43,29 +50,42 @@ func (s *Server) Handler() http.Handler {
 	return s.mux
 }
 
+func (s *Server) protect(h http.HandlerFunc) http.HandlerFunc {
+	if s.verifier == nil {
+		return func(w http.ResponseWriter, r *http.Request) {
+			h(w, r.WithContext(auth.WithUserID(r.Context(), auth.DefaultLocalUserID)))
+		}
+	}
+	return s.verifier.Middleware(h)
+}
+
 func (s *Server) routes() {
+	// Public routes
 	s.mux.HandleFunc("GET /api/health", s.handleHealth)
+	s.mux.HandleFunc("GET /api/config", s.handleConfig)
 	s.mux.HandleFunc("GET /api/taxonomy", s.handleTaxonomy)
-	s.mux.HandleFunc("GET /api/patterns", s.handleListPatterns)
-	s.mux.HandleFunc("GET /api/meta/parse", s.handleParseMeta)
 
-	s.mux.HandleFunc("POST /api/attempts", s.handleCreateAttempt)
-	s.mux.HandleFunc("GET /api/attempts", s.handleListAttempts)
-	s.mux.HandleFunc("GET /api/attempts/{id}", s.handleGetAttempt)
-	s.mux.HandleFunc("PATCH /api/attempts/{id}", s.handleUpdateAttempt)
-	s.mux.HandleFunc("DELETE /api/attempts/{id}", s.handleDeleteAttempt)
-	s.mux.HandleFunc("POST /api/attempts/{id}/stuck", s.handleAddStuckEvent)
+	// Protected routes (user-scoped)
+	s.mux.HandleFunc("GET /api/patterns", s.protect(s.handleListPatterns))
+	s.mux.HandleFunc("GET /api/meta/parse", s.protect(s.handleParseMeta))
 
-	s.mux.HandleFunc("GET /api/reviews/due", s.handleListDueReviews)
-	s.mux.HandleFunc("POST /api/reviews/{id}/answer", s.handleAnswerReview)
-	s.mux.HandleFunc("GET /api/insights", s.handleGetInsights)
-	s.mux.HandleFunc("POST /api/attempts/{id}/analyze", s.handleAnalyzeAttempt)
-	s.mux.HandleFunc("POST /api/analyses/{id}/verdict", s.handleSetVerdict)
-	s.mux.HandleFunc("GET /api/attempts/{id}/similar", s.handleSimilarForAttempt)
-	s.mux.HandleFunc("POST /api/similar", s.handleSimilarSearch)
-	s.mux.HandleFunc("POST /api/reports", s.handleGenerateReport)
-	s.mux.HandleFunc("GET /api/reports/latest", s.handleGetLatestReport)
-	s.mux.HandleFunc("POST /api/hints", s.handleGenerateHint)
+	s.mux.HandleFunc("POST /api/attempts", s.protect(s.handleCreateAttempt))
+	s.mux.HandleFunc("GET /api/attempts", s.protect(s.handleListAttempts))
+	s.mux.HandleFunc("GET /api/attempts/{id}", s.protect(s.handleGetAttempt))
+	s.mux.HandleFunc("PATCH /api/attempts/{id}", s.protect(s.handleUpdateAttempt))
+	s.mux.HandleFunc("DELETE /api/attempts/{id}", s.protect(s.handleDeleteAttempt))
+	s.mux.HandleFunc("POST /api/attempts/{id}/stuck", s.protect(s.handleAddStuckEvent))
+
+	s.mux.HandleFunc("GET /api/reviews/due", s.protect(s.handleListDueReviews))
+	s.mux.HandleFunc("POST /api/reviews/{id}/answer", s.protect(s.handleAnswerReview))
+	s.mux.HandleFunc("GET /api/insights", s.protect(s.handleGetInsights))
+	s.mux.HandleFunc("POST /api/attempts/{id}/analyze", s.protect(s.handleAnalyzeAttempt))
+	s.mux.HandleFunc("POST /api/analyses/{id}/verdict", s.protect(s.handleSetVerdict))
+	s.mux.HandleFunc("GET /api/attempts/{id}/similar", s.protect(s.handleSimilarForAttempt))
+	s.mux.HandleFunc("POST /api/similar", s.protect(s.handleSimilarSearch))
+	s.mux.HandleFunc("POST /api/reports", s.protect(s.handleGenerateReport))
+	s.mux.HandleFunc("GET /api/reports/latest", s.protect(s.handleGetLatestReport))
+	s.mux.HandleFunc("POST /api/hints", s.protect(s.handleGenerateHint))
 
 	if s.staticFS != nil {
 		s.mux.HandleFunc("/", s.handleSPA)
@@ -93,9 +113,26 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		aiModel = s.analyzer.ModelName()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":     "ok",
-		"ai_enabled": aiEnabled,
-		"ai_model":   aiModel,
+		"status":       "ok",
+		"ai_enabled":   aiEnabled,
+		"ai_model":     aiModel,
+		"auth_enabled": s.verifier != nil && s.verifier.Enabled(),
+	})
+}
+
+func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
+	authEnabled := s.verifier != nil && s.verifier.Enabled()
+	supaURL := ""
+	supaAnon := ""
+	if s.verifier != nil {
+		supaURL = s.verifier.SupabaseURL()
+		supaAnon = s.verifier.AnonKey()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"auth_enabled":      authEnabled,
+		"supabase_url":      supaURL,
+		"supabase_anon_key": supaAnon,
+		"ai_enabled":        s.analyzer != nil && s.analyzer.Enabled(),
 	})
 }
 
@@ -108,7 +145,8 @@ func (s *Server) handleTaxonomy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListPatterns(w http.ResponseWriter, r *http.Request) {
-	patterns, err := s.store.ListPatterns(r.Context())
+	userID := auth.UserIDFromContext(r.Context())
+	patterns, err := s.store.ListPatterns(r.Context(), userID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -127,6 +165,7 @@ func (s *Server) handleParseMeta(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreateAttempt(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
 	var in model.CreateAttemptInput
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON payload")
@@ -142,7 +181,7 @@ func (s *Server) handleCreateAttempt(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	attempt, err := s.store.CreateAttempt(r.Context(), in)
+	attempt, err := s.store.CreateAttempt(r.Context(), userID, in)
 	if err != nil {
 		if errors.Is(err, db.ErrValidation) {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -152,17 +191,18 @@ func (s *Server) handleCreateAttempt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.worker != nil {
-		s.worker.Enqueue(attempt.ID)
+		s.worker.Enqueue(userID, attempt.ID)
 	}
 	writeJSON(w, http.StatusCreated, attempt)
 }
 
 func (s *Server) handleListAttempts(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	offset, _ := strconv.Atoi(q.Get("offset"))
 
-	attempts, err := s.store.ListAttempts(r.Context(), model.AttemptFilter{
+	attempts, err := s.store.ListAttempts(r.Context(), userID, model.AttemptFilter{
 		Query:       q.Get("q"),
 		Pattern:     q.Get("pattern"),
 		MistakeType: q.Get("mistake_type"),
@@ -179,12 +219,13 @@ func (s *Server) handleListAttempts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetAttempt(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
 	id, err := parseID(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid attempt id")
 		return
 	}
-	attempt, err := s.store.GetAttempt(r.Context(), id)
+	attempt, err := s.store.GetAttempt(r.Context(), userID, id)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "attempt not found")
@@ -197,6 +238,7 @@ func (s *Server) handleGetAttempt(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdateAttempt(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
 	id, err := parseID(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid attempt id")
@@ -207,7 +249,7 @@ func (s *Server) handleUpdateAttempt(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON payload")
 		return
 	}
-	attempt, err := s.store.UpdateAttempt(r.Context(), id, in)
+	attempt, err := s.store.UpdateAttempt(r.Context(), userID, id, in)
 	if err != nil {
 		switch {
 		case errors.Is(err, db.ErrNotFound):
@@ -223,12 +265,13 @@ func (s *Server) handleUpdateAttempt(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteAttempt(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
 	id, err := parseID(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid attempt id")
 		return
 	}
-	if err := s.store.DeleteAttempt(r.Context(), id); err != nil {
+	if err := s.store.DeleteAttempt(r.Context(), userID, id); err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "attempt not found")
 			return
@@ -240,6 +283,7 @@ func (s *Server) handleDeleteAttempt(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAddStuckEvent(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
 	id, err := parseID(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid attempt id")
@@ -250,7 +294,7 @@ func (s *Server) handleAddStuckEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON payload")
 		return
 	}
-	ev, err := s.store.AddStuckEvent(r.Context(), id, in)
+	ev, err := s.store.AddStuckEvent(r.Context(), userID, id, in)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "attempt not found")
@@ -263,8 +307,9 @@ func (s *Server) handleAddStuckEvent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListDueReviews(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
 	includeAll := r.URL.Query().Get("all") == "true"
-	resp, err := s.store.ListDueReviews(r.Context(), time.Now().UTC(), includeAll)
+	resp, err := s.store.ListDueReviews(r.Context(), userID, time.Now().UTC(), includeAll)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -273,6 +318,7 @@ func (s *Server) handleListDueReviews(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAnswerReview(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
 	id, err := parseID(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid review id")
@@ -283,7 +329,7 @@ func (s *Server) handleAnswerReview(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON payload")
 		return
 	}
-	card, err := s.store.AnswerReview(r.Context(), id, in.Rating, time.Now().UTC())
+	card, err := s.store.AnswerReview(r.Context(), userID, id, in.Rating, time.Now().UTC())
 	if err != nil {
 		switch {
 		case errors.Is(err, db.ErrNotFound):
@@ -299,7 +345,8 @@ func (s *Server) handleAnswerReview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetInsights(w http.ResponseWriter, r *http.Request) {
-	report, err := s.store.GetInsights(r.Context())
+	userID := auth.UserIDFromContext(r.Context())
+	report, err := s.store.GetInsights(r.Context(), userID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -308,6 +355,7 @@ func (s *Server) handleGetInsights(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAnalyzeAttempt(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
 	id, err := parseID(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid attempt id")
@@ -318,7 +366,7 @@ func (s *Server) handleAnalyzeAttempt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	analysis, err := ai.AnalyzeAndSave(r.Context(), s.analyzer, s.store, id)
+	analysis, err := ai.AnalyzeAndSave(r.Context(), s.analyzer, s.store, userID, id)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "attempt not found")
@@ -331,6 +379,7 @@ func (s *Server) handleAnalyzeAttempt(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSetVerdict(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
 	id, err := parseID(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid analysis id")
@@ -341,7 +390,7 @@ func (s *Server) handleSetVerdict(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON payload")
 		return
 	}
-	updated, err := s.store.SetAnalysisVerdict(r.Context(), id, in)
+	updated, err := s.store.SetAnalysisVerdict(r.Context(), userID, id, in)
 	if err != nil {
 		switch {
 		case errors.Is(err, db.ErrNotFound):
@@ -357,12 +406,13 @@ func (s *Server) handleSetVerdict(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSimilarForAttempt(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
 	id, err := parseID(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid attempt id")
 		return
 	}
-	similar, err := s.store.FindSimilarForAttempt(r.Context(), id, 5)
+	similar, err := s.store.FindSimilarForAttempt(r.Context(), userID, id, 5)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "attempt not found")
@@ -375,12 +425,13 @@ func (s *Server) handleSimilarForAttempt(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleSimilarSearch(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
 	var in model.SimilarSearchInput
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON payload")
 		return
 	}
-	similar, err := s.store.FindSimilar(r.Context(), in, 5)
+	similar, err := s.store.FindSimilar(r.Context(), userID, in, 5)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -389,11 +440,12 @@ func (s *Server) handleSimilarSearch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGenerateReport(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
 	if s.analyzer == nil || !s.analyzer.Enabled() {
 		writeError(w, http.StatusServiceUnavailable, "ANTHROPIC_API_KEY is not configured on the server")
 		return
 	}
-	report, err := ai.GenerateAndSaveReport(r.Context(), s.analyzer, s.store)
+	report, err := ai.GenerateAndSaveReport(r.Context(), s.analyzer, s.store, userID)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
@@ -402,7 +454,8 @@ func (s *Server) handleGenerateReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetLatestReport(w http.ResponseWriter, r *http.Request) {
-	report, err := s.store.GetLatestAggregateReport(r.Context())
+	userID := auth.UserIDFromContext(r.Context())
+	report, err := s.store.GetLatestAggregateReport(r.Context(), userID)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			writeJSON(w, http.StatusOK, map[string]any{"report": nil})

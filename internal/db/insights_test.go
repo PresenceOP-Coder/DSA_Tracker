@@ -12,9 +12,10 @@ func TestGetInsightsEmptyAndPopulated(t *testing.T) {
 	store, cleanup := newTestStore(t)
 	defer cleanup()
 	ctx := context.Background()
+	u := "user-ins"
 
 	// Empty DB should return clean zero values without SQL NULL scan errors.
-	empty, err := store.GetInsights(ctx)
+	empty, err := store.GetInsights(ctx, u)
 	if err != nil {
 		t.Fatalf("empty GetInsights: %v", err)
 	}
@@ -28,7 +29,7 @@ func TestGetInsightsEmptyAndPopulated(t *testing.T) {
 	feb := time.Date(2026, 2, 14, 10, 0, 0, 0, time.UTC)
 
 	// Attempt 1: same problem, hint + Sliding Window + Missed edge case
-	a1, err := store.CreateAttempt(ctx, model.CreateAttemptInput{
+	a1, err := store.CreateAttempt(ctx, u, model.CreateAttemptInput{
 		URL:         "https://leetcode.com/problems/min-window/",
 		Title:       "Minimum Window Substring",
 		Difficulty:  "Hard",
@@ -45,7 +46,7 @@ func TestGetInsightsEmptyAndPopulated(t *testing.T) {
 	}
 
 	// Attempt 2: repeat struggle on same problem + high confidence miscalibration + same mistake cluster
-	_, err = store.CreateAttempt(ctx, model.CreateAttemptInput{
+	_, err = store.CreateAttempt(ctx, u, model.CreateAttemptInput{
 		URL:         "https://leetcode.com/problems/min-window/",
 		Title:       "Minimum Window Substring",
 		Difficulty:  "Hard",
@@ -63,7 +64,7 @@ func TestGetInsightsEmptyAndPopulated(t *testing.T) {
 	}
 
 	// Attempt 3: solo solve on Binary Search
-	_, err = store.CreateAttempt(ctx, model.CreateAttemptInput{
+	_, err = store.CreateAttempt(ctx, u, model.CreateAttemptInput{
 		Title:       "Search in Rotated Sorted Array",
 		Difficulty:  "Medium",
 		StartedAt:   &feb,
@@ -77,11 +78,11 @@ func TestGetInsightsEmptyAndPopulated(t *testing.T) {
 	}
 
 	// Mark review for a1 as failed ('again') to test review failure rate.
-	if _, err := store.AnswerReview(ctx, a1.ID, "again", feb); err != nil {
+	if _, err := store.AnswerReview(ctx, u, a1.ID, "again", feb); err != nil {
 		t.Fatalf("answer review: %v", err)
 	}
 
-	rep, err := store.GetInsights(ctx)
+	rep, err := store.GetInsights(ctx, u)
 	if err != nil {
 		t.Fatalf("populated GetInsights: %v", err)
 	}

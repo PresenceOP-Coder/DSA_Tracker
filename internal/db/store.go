@@ -18,11 +18,19 @@ var (
 )
 
 type Store struct {
-	db *sql.DB
+	db      *sql.DB
+	dialect Dialect
 }
 
 func NewStore(db *sql.DB) *Store {
-	return &Store{db: db}
+	return &Store{db: db, dialect: DialectSQLite}
+}
+
+func NewStoreWithDialect(db *sql.DB, dialect Dialect) *Store {
+	if dialect == "" {
+		dialect = DialectSQLite
+	}
+	return &Store{db: db, dialect: dialect}
 }
 
 func nullString(s string) sql.NullString {
@@ -70,22 +78,22 @@ func validateCreateInput(in *model.CreateAttemptInput) error {
 	return nil
 }
 
-func (s *Store) upsertProblemTx(ctx context.Context, tx *sql.Tx, platform, title, url, difficulty string, now time.Time) (int64, error) {
+func (s *Store) upsertProblemTx(ctx context.Context, tx *sql.Tx, userID, platform, title, url, difficulty string, now time.Time) (int64, error) {
 	if url != "" {
 		var id int64
 		var curPlatform, curDifficulty sql.NullString
 		err := tx.QueryRowContext(ctx,
-			`SELECT id, platform, difficulty FROM problems WHERE url = ?`, url,
+			s.q(`SELECT id, platform, difficulty FROM problems WHERE user_id = ? AND url = ?`),
+			userID, url,
 		).Scan(&id, &curPlatform, &curDifficulty)
 		if err == nil {
-			// Fill any missing metadata without clobbering existing values.
 			if (!curPlatform.Valid || curPlatform.String == "") && platform != "" {
-				if _, err := tx.ExecContext(ctx, `UPDATE problems SET platform = ? WHERE id = ?`, platform, id); err != nil {
+				if _, err := tx.ExecContext(ctx, s.q(`UPDATE problems SET platform = ? WHERE id = ? AND user_id = ?`), platform, id, userID); err != nil {
 					return 0, err
 				}
 			}
 			if (!curDifficulty.Valid || curDifficulty.String == "") && difficulty != "" {
-				if _, err := tx.ExecContext(ctx, `UPDATE problems SET difficulty = ? WHERE id = ?`, difficulty, id); err != nil {
+				if _, err := tx.ExecContext(ctx, s.q(`UPDATE problems SET difficulty = ? WHERE id = ? AND user_id = ?`), difficulty, id, userID); err != nil {
 					return 0, err
 				}
 			}
@@ -97,8 +105,8 @@ func (s *Store) upsertProblemTx(ctx context.Context, tx *sql.Tx, platform, title
 	} else {
 		var id int64
 		err := tx.QueryRowContext(ctx,
-			`SELECT id FROM problems WHERE url IS NULL AND LOWER(title) = LOWER(?) AND LOWER(COALESCE(platform, '')) = LOWER(?)`,
-			title, platform,
+			s.q(`SELECT id FROM problems WHERE user_id = ? AND url IS NULL AND LOWER(title) = LOWER(?) AND LOWER(COALESCE(platform, '')) = LOWER(?)`),
+			userID, title, platform,
 		).Scan(&id)
 		if err == nil {
 			return id, nil
@@ -108,18 +116,19 @@ func (s *Store) upsertProblemTx(ctx context.Context, tx *sql.Tx, platform, title
 		}
 	}
 
-	res, err := tx.ExecContext(ctx,
-		`INSERT INTO problems (platform, title, url, difficulty, created_at) VALUES (?, ?, ?, ?, ?)`,
-		nullString(platform), title, nullString(url), nullString(difficulty), now.UTC(),
-	)
+	var id int64
+	err := tx.QueryRowContext(ctx,
+		s.q(`INSERT INTO problems (user_id, platform, title, url, difficulty, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`),
+		userID, nullString(platform), title, nullString(url), nullString(difficulty), now.UTC(),
+	).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
-	return res.LastInsertId()
+	return id, nil
 }
 
-func (s *Store) replacePatternsTx(ctx context.Context, tx *sql.Tx, attemptID int64, rawPatterns []string) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM attempt_patterns WHERE attempt_id = ?`, attemptID); err != nil {
+func (s *Store) replacePatternsTx(ctx context.Context, tx *sql.Tx, userID string, attemptID int64, rawPatterns []string) error {
+	if _, err := tx.ExecContext(ctx, s.q(`DELETE FROM attempt_patterns WHERE attempt_id = ?`), attemptID); err != nil {
 		return err
 	}
 	seen := make(map[string]bool)
@@ -135,13 +144,9 @@ func (s *Store) replacePatternsTx(ctx context.Context, tx *sql.Tx, attemptID int
 		seen[key] = true
 
 		var patternID int64
-		err := tx.QueryRowContext(ctx, `SELECT id FROM patterns WHERE LOWER(name) = LOWER(?)`, name).Scan(&patternID)
+		err := tx.QueryRowContext(ctx, s.q(`SELECT id FROM patterns WHERE user_id = ? AND LOWER(name) = LOWER(?)`), userID, name).Scan(&patternID)
 		if errors.Is(err, sql.ErrNoRows) {
-			res, err := tx.ExecContext(ctx, `INSERT INTO patterns (name) VALUES (?)`, name)
-			if err != nil {
-				return err
-			}
-			patternID, err = res.LastInsertId()
+			err = tx.QueryRowContext(ctx, s.q(`INSERT INTO patterns (user_id, name) VALUES (?, ?) RETURNING id`), userID, name).Scan(&patternID)
 			if err != nil {
 				return err
 			}
@@ -150,7 +155,7 @@ func (s *Store) replacePatternsTx(ctx context.Context, tx *sql.Tx, attemptID int
 		}
 
 		if _, err := tx.ExecContext(ctx,
-			`INSERT OR IGNORE INTO attempt_patterns (attempt_id, pattern_id) VALUES (?, ?)`,
+			s.q(`INSERT INTO attempt_patterns (attempt_id, pattern_id) VALUES (?, ?) ON CONFLICT (attempt_id, pattern_id) DO NOTHING`),
 			attemptID, patternID,
 		); err != nil {
 			return err
@@ -159,7 +164,8 @@ func (s *Store) replacePatternsTx(ctx context.Context, tx *sql.Tx, attemptID int
 	return nil
 }
 
-func (s *Store) CreateAttempt(ctx context.Context, in model.CreateAttemptInput) (*model.Attempt, error) {
+func (s *Store) CreateAttempt(ctx context.Context, userID string, in model.CreateAttemptInput) (*model.Attempt, error) {
+	userID = normUser(userID)
 	if err := validateCreateInput(&in); err != nil {
 		return nil, err
 	}
@@ -176,17 +182,19 @@ func (s *Store) CreateAttempt(ctx context.Context, in model.CreateAttemptInput) 
 	}
 	defer tx.Rollback()
 
-	problemID, err := s.upsertProblemTx(ctx, tx, in.Platform, in.Title, in.URL, in.Difficulty, now)
+	problemID, err := s.upsertProblemTx(ctx, tx, userID, in.Platform, in.Title, in.URL, in.Difficulty, now)
 	if err != nil {
 		return nil, err
 	}
 
-	res, err := tx.ExecContext(ctx,
-		`INSERT INTO attempts (
-			problem_id, started_at, duration_sec, outcome,
+	var attemptID int64
+	err = tx.QueryRowContext(ctx,
+		s.q(`INSERT INTO attempts (
+			user_id, problem_id, started_at, duration_sec, outcome,
 			first_instinct, stuck_reason, click, mistake_type,
 			confidence, failed_code, final_code, notes, hint_level
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`),
+		userID,
 		problemID,
 		startedAt,
 		nullInt(in.DurationSec),
@@ -200,11 +208,7 @@ func (s *Store) CreateAttempt(ctx context.Context, in model.CreateAttemptInput) 
 		nullString(in.FinalCode),
 		nullString(in.Notes),
 		in.HintLevel,
-	)
-	if err != nil {
-		return nil, err
-	}
-	attemptID, err := res.LastInsertId()
+	).Scan(&attemptID)
 	if err != nil {
 		return nil, err
 	}
@@ -215,21 +219,21 @@ func (s *Store) CreateAttempt(ctx context.Context, in model.CreateAttemptInput) 
 			atSec = 0
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO stuck_events (attempt_id, at_sec, note) VALUES (?, ?, ?)`,
+			s.q(`INSERT INTO stuck_events (attempt_id, at_sec, note) VALUES (?, ?, ?)`),
 			attemptID, atSec, nullString(ev.Note),
 		); err != nil {
 			return nil, err
 		}
 	}
 
-	if err := s.replacePatternsTx(ctx, tx, attemptID, in.Patterns); err != nil {
+	if err := s.replacePatternsTx(ctx, tx, userID, attemptID, in.Patterns); err != nil {
 		return nil, err
 	}
 
 	// Create initial SM-2 review card due 1 day after logging.
 	dueAt := now.Add(24 * time.Hour)
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO reviews (attempt_id, due_at, interval_days, ease, repetitions) VALUES (?, ?, 0, 2.5, 0)`,
+		s.q(`INSERT INTO reviews (attempt_id, due_at, interval_days, ease, repetitions) VALUES (?, ?, 0, 2.5, 0)`),
 		attemptID, dueAt,
 	); err != nil {
 		return nil, err
@@ -237,7 +241,7 @@ func (s *Store) CreateAttempt(ctx context.Context, in model.CreateAttemptInput) 
 
 	vec := ai.EncodeVector(ai.EmbedText(in.Click, in.StuckReason, in.FirstInstinct))
 	if _, err := tx.ExecContext(ctx,
-		`INSERT OR REPLACE INTO embeddings (attempt_id, vector) VALUES (?, ?)`,
+		s.q(`INSERT INTO embeddings (attempt_id, vector) VALUES (?, ?) ON CONFLICT (attempt_id) DO UPDATE SET vector = excluded.vector`),
 		attemptID, vec,
 	); err != nil {
 		return nil, err
@@ -247,7 +251,7 @@ func (s *Store) CreateAttempt(ctx context.Context, in model.CreateAttemptInput) 
 		return nil, err
 	}
 
-	return s.GetAttempt(ctx, attemptID)
+	return s.GetAttempt(ctx, userID, attemptID)
 }
 
 func scanAttemptRow(scanner interface{ Scan(...any) error }) (model.Attempt, error) {
@@ -315,11 +319,11 @@ func (s *Store) hydrateAttempts(ctx context.Context, attempts []model.Attempt) e
 	inClause := strings.Join(placeholders, ",")
 
 	pRows, err := s.db.QueryContext(ctx,
-		fmt.Sprintf(`SELECT ap.attempt_id, pat.name
+		s.q(fmt.Sprintf(`SELECT ap.attempt_id, pat.name
 			FROM attempt_patterns ap
 			JOIN patterns pat ON pat.id = ap.pattern_id
 			WHERE ap.attempt_id IN (%s)
-			ORDER BY pat.name ASC`, inClause),
+			ORDER BY pat.name ASC`, inClause)),
 		args...,
 	)
 	if err != nil {
@@ -341,10 +345,10 @@ func (s *Store) hydrateAttempts(ctx context.Context, attempts []model.Attempt) e
 	}
 
 	sRows, err := s.db.QueryContext(ctx,
-		fmt.Sprintf(`SELECT id, attempt_id, at_sec, COALESCE(note, '')
+		s.q(fmt.Sprintf(`SELECT id, attempt_id, at_sec, COALESCE(note, '')
 			FROM stuck_events
 			WHERE attempt_id IN (%s)
-			ORDER BY at_sec ASC, id ASC`, inClause),
+			ORDER BY at_sec ASC, id ASC`, inClause)),
 		args...,
 	)
 	if err != nil {
@@ -365,10 +369,10 @@ func (s *Store) hydrateAttempts(ctx context.Context, attempts []model.Attempt) e
 	}
 
 	aRows, err := s.db.QueryContext(ctx,
-		fmt.Sprintf(`SELECT id, attempt_id, kind, result_json, model, user_verdict, created_at
+		s.q(fmt.Sprintf(`SELECT id, attempt_id, kind, result_json, model, user_verdict, created_at
 			FROM ai_analyses
 			WHERE attempt_id IN (%s)
-			ORDER BY created_at DESC, id DESC`, inClause),
+			ORDER BY created_at DESC, id DESC`, inClause)),
 		args...,
 	)
 	if err != nil {
@@ -389,15 +393,16 @@ func (s *Store) hydrateAttempts(ctx context.Context, attempts []model.Attempt) e
 	return aRows.Err()
 }
 
-func (s *Store) GetAttempt(ctx context.Context, id int64) (*model.Attempt, error) {
+func (s *Store) GetAttempt(ctx context.Context, userID string, id int64) (*model.Attempt, error) {
+	userID = normUser(userID)
 	row := s.db.QueryRowContext(ctx,
-		`SELECT a.id, a.problem_id, a.started_at, a.duration_sec, a.outcome,
+		s.q(`SELECT a.id, a.problem_id, a.started_at, a.duration_sec, a.outcome,
 			a.first_instinct, a.stuck_reason, a.click, a.mistake_type, a.confidence,
 			a.failed_code, a.final_code, a.notes, a.hint_level,
 			p.id, p.platform, p.title, p.url, p.difficulty, p.created_at
 		FROM attempts a
 		JOIN problems p ON p.id = a.problem_id
-		WHERE a.id = ?`, id,
+		WHERE a.id = ? AND a.user_id = ?`), id, userID,
 	)
 	a, err := scanAttemptRow(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -414,23 +419,24 @@ func (s *Store) GetAttempt(ctx context.Context, id int64) (*model.Attempt, error
 	return &list[0], nil
 }
 
-func (s *Store) ListAttempts(ctx context.Context, f model.AttemptFilter) ([]model.Attempt, error) {
-	var where []string
-	var args []any
+func (s *Store) ListAttempts(ctx context.Context, userID string, f model.AttemptFilter) ([]model.Attempt, error) {
+	userID = normUser(userID)
+	where := []string{"a.user_id = ?"}
+	args := []any{userID}
 
 	if q := strings.TrimSpace(f.Query); q != "" {
 		like := "%" + q + "%"
 		where = append(where, `(
-			p.title LIKE ? COLLATE NOCASE OR
-			COALESCE(p.platform, '') LIKE ? COLLATE NOCASE OR
-			COALESCE(a.first_instinct, '') LIKE ? COLLATE NOCASE OR
-			COALESCE(a.stuck_reason, '') LIKE ? COLLATE NOCASE OR
-			a.click LIKE ? COLLATE NOCASE OR
-			COALESCE(a.notes, '') LIKE ? COLLATE NOCASE OR
+			LOWER(p.title) LIKE LOWER(?) OR
+			LOWER(COALESCE(p.platform, '')) LIKE LOWER(?) OR
+			LOWER(COALESCE(a.first_instinct, '')) LIKE LOWER(?) OR
+			LOWER(COALESCE(a.stuck_reason, '')) LIKE LOWER(?) OR
+			LOWER(a.click) LIKE LOWER(?) OR
+			LOWER(COALESCE(a.notes, '')) LIKE LOWER(?) OR
 			EXISTS (
 				SELECT 1 FROM attempt_patterns ap2
 				JOIN patterns pat2 ON pat2.id = ap2.pattern_id
-				WHERE ap2.attempt_id = a.id AND pat2.name LIKE ? COLLATE NOCASE
+				WHERE ap2.attempt_id = a.id AND LOWER(pat2.name) LIKE LOWER(?)
 			)
 		)`)
 		args = append(args, like, like, like, like, like, like, like)
@@ -461,12 +467,9 @@ func (s *Store) ListAttempts(ctx context.Context, f model.AttemptFilter) ([]mode
 		a.failed_code, a.final_code, a.notes, a.hint_level,
 		p.id, p.platform, p.title, p.url, p.difficulty, p.created_at
 	FROM attempts a
-	JOIN problems p ON p.id = a.problem_id`
-
-	if len(where) > 0 {
-		query += " WHERE " + strings.Join(where, " AND ")
-	}
-	query += " ORDER BY a.started_at DESC, a.id DESC"
+	JOIN problems p ON p.id = a.problem_id
+	WHERE ` + strings.Join(where, " AND ") + `
+	ORDER BY a.started_at DESC, a.id DESC`
 
 	limit := f.Limit
 	if limit <= 0 || limit > 500 {
@@ -477,7 +480,7 @@ func (s *Store) ListAttempts(ctx context.Context, f model.AttemptFilter) ([]mode
 		query += fmt.Sprintf(" OFFSET %d", f.Offset)
 	}
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := s.db.QueryContext(ctx, s.q(query), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -501,8 +504,9 @@ func (s *Store) ListAttempts(ctx context.Context, f model.AttemptFilter) ([]mode
 	return attempts, nil
 }
 
-func (s *Store) UpdateAttempt(ctx context.Context, id int64, in model.UpdateAttemptInput) (*model.Attempt, error) {
-	existing, err := s.GetAttempt(ctx, id)
+func (s *Store) UpdateAttempt(ctx context.Context, userID string, id int64, in model.UpdateAttemptInput) (*model.Attempt, error) {
+	userID = normUser(userID)
+	existing, err := s.GetAttempt(ctx, userID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -583,21 +587,22 @@ func (s *Store) UpdateAttempt(ctx context.Context, id int64, in model.UpdateAtte
 	defer tx.Rollback()
 
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE problems SET platform = ?, title = ?, url = ?, difficulty = ? WHERE id = ?`,
+		s.q(`UPDATE problems SET platform = ?, title = ?, url = ?, difficulty = ? WHERE id = ? AND user_id = ?`),
 		nullString(existing.Problem.Platform),
 		existing.Problem.Title,
 		nullString(existing.Problem.URL),
 		nullString(existing.Problem.Difficulty),
 		existing.ProblemID,
+		userID,
 	); err != nil {
 		return nil, err
 	}
 
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE attempts SET
+		s.q(`UPDATE attempts SET
 			duration_sec = ?, outcome = ?, first_instinct = ?, stuck_reason = ?,
 			click = ?, mistake_type = ?, confidence = ?, failed_code = ?, final_code = ?, notes = ?, hint_level = ?
-		WHERE id = ?`,
+		WHERE id = ? AND user_id = ?`),
 		nullInt(existing.DurationSec),
 		existing.Outcome,
 		nullString(existing.FirstInstinct),
@@ -610,19 +615,20 @@ func (s *Store) UpdateAttempt(ctx context.Context, id int64, in model.UpdateAtte
 		nullString(existing.Notes),
 		existing.HintLevel,
 		id,
+		userID,
 	); err != nil {
 		return nil, err
 	}
 
 	if in.Patterns != nil {
-		if err := s.replacePatternsTx(ctx, tx, id, in.Patterns); err != nil {
+		if err := s.replacePatternsTx(ctx, tx, userID, id, in.Patterns); err != nil {
 			return nil, err
 		}
 	}
 
 	vec := ai.EncodeVector(ai.EmbedText(existing.Click, existing.StuckReason, existing.FirstInstinct))
 	if _, err := tx.ExecContext(ctx,
-		`INSERT OR REPLACE INTO embeddings (attempt_id, vector) VALUES (?, ?)`,
+		s.q(`INSERT INTO embeddings (attempt_id, vector) VALUES (?, ?) ON CONFLICT (attempt_id) DO UPDATE SET vector = excluded.vector`),
 		id, vec,
 	); err != nil {
 		return nil, err
@@ -632,12 +638,13 @@ func (s *Store) UpdateAttempt(ctx context.Context, id int64, in model.UpdateAtte
 		return nil, err
 	}
 
-	return s.GetAttempt(ctx, id)
+	return s.GetAttempt(ctx, userID, id)
 }
 
-func (s *Store) AddStuckEvent(ctx context.Context, attemptID int64, in model.StuckEventInput) (*model.StuckEvent, error) {
+func (s *Store) AddStuckEvent(ctx context.Context, userID string, attemptID int64, in model.StuckEventInput) (*model.StuckEvent, error) {
+	userID = normUser(userID)
 	var exists int
-	if err := s.db.QueryRowContext(ctx, `SELECT 1 FROM attempts WHERE id = ?`, attemptID).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
+	if err := s.db.QueryRowContext(ctx, s.q(`SELECT 1 FROM attempts WHERE id = ? AND user_id = ?`), attemptID, userID).Scan(&exists); errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	} else if err != nil {
 		return nil, err
@@ -647,14 +654,11 @@ func (s *Store) AddStuckEvent(ctx context.Context, attemptID int64, in model.Stu
 	if atSec < 0 {
 		atSec = 0
 	}
-	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO stuck_events (attempt_id, at_sec, note) VALUES (?, ?, ?)`,
+	var id int64
+	err := s.db.QueryRowContext(ctx,
+		s.q(`INSERT INTO stuck_events (attempt_id, at_sec, note) VALUES (?, ?, ?) RETURNING id`),
 		attemptID, atSec, nullString(in.Note),
-	)
-	if err != nil {
-		return nil, err
-	}
-	id, err := res.LastInsertId()
+	).Scan(&id)
 	if err != nil {
 		return nil, err
 	}
@@ -666,8 +670,9 @@ func (s *Store) AddStuckEvent(ctx context.Context, attemptID int64, in model.Stu
 	}, nil
 }
 
-func (s *Store) DeleteAttempt(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM attempts WHERE id = ?`, id)
+func (s *Store) DeleteAttempt(ctx context.Context, userID string, id int64) error {
+	userID = normUser(userID)
+	res, err := s.db.ExecContext(ctx, s.q(`DELETE FROM attempts WHERE id = ? AND user_id = ?`), id, userID)
 	if err != nil {
 		return err
 	}
@@ -681,13 +686,16 @@ func (s *Store) DeleteAttempt(ctx context.Context, id int64) error {
 	return nil
 }
 
-func (s *Store) ListPatterns(ctx context.Context) ([]string, error) {
+func (s *Store) ListPatterns(ctx context.Context, userID string) ([]string, error) {
+	userID = normUser(userID)
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT p.name
+		s.q(`SELECT p.name
 		FROM patterns p
 		LEFT JOIN attempt_patterns ap ON ap.pattern_id = p.id
-		GROUP BY p.id
-		ORDER BY COUNT(ap.attempt_id) DESC, p.name ASC`,
+		WHERE p.user_id = ?
+		GROUP BY p.id, p.name
+		ORDER BY COUNT(ap.attempt_id) DESC, p.name ASC`),
+		userID,
 	)
 	if err != nil {
 		return nil, err
@@ -703,4 +711,21 @@ func (s *Store) ListPatterns(ctx context.Context) ([]string, error) {
 		out = append(out, name)
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) ListActiveUsers(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT user_id FROM attempts`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var users []string
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
 }

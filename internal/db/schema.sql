@@ -2,15 +2,18 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS problems (
   id INTEGER PRIMARY KEY,
+  user_id TEXT NOT NULL DEFAULT 'local',
   platform TEXT,
   title TEXT NOT NULL,
-  url TEXT UNIQUE,
+  url TEXT,
   difficulty TEXT,
-  created_at DATETIME NOT NULL
+  created_at DATETIME NOT NULL,
+  UNIQUE (user_id, url)
 );
 
 CREATE TABLE IF NOT EXISTS attempts (
   id INTEGER PRIMARY KEY,
+  user_id TEXT NOT NULL DEFAULT 'local',
   problem_id INTEGER NOT NULL REFERENCES problems(id),
   started_at DATETIME NOT NULL,
   duration_sec INTEGER,
@@ -35,7 +38,9 @@ CREATE TABLE IF NOT EXISTS stuck_events (
 
 CREATE TABLE IF NOT EXISTS patterns (
   id INTEGER PRIMARY KEY,
-  name TEXT UNIQUE NOT NULL
+  user_id TEXT NOT NULL DEFAULT 'local',
+  name TEXT NOT NULL,
+  UNIQUE (user_id, name)
 );
 
 CREATE TABLE IF NOT EXISTS attempt_patterns (
@@ -57,6 +62,7 @@ CREATE TABLE IF NOT EXISTS reviews (
 
 CREATE TABLE IF NOT EXISTS ai_analyses (
   id INTEGER PRIMARY KEY,
+  user_id TEXT NOT NULL DEFAULT 'local',
   attempt_id INTEGER REFERENCES attempts(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,
   result_json TEXT NOT NULL,
@@ -70,9 +76,12 @@ CREATE TABLE IF NOT EXISTS embeddings (
   vector BLOB NOT NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_problems_user_id ON problems(user_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_problem_id ON attempts(problem_id);
-CREATE INDEX IF NOT EXISTS idx_attempts_started_at ON attempts(started_at DESC);
+CREATE INDEX IF NOT EXISTS idx_attempts_user_started ON attempts(user_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_attempts_outcome ON attempts(outcome);
 CREATE INDEX IF NOT EXISTS idx_attempts_mistake_type ON attempts(mistake_type);
+CREATE INDEX IF NOT EXISTS idx_patterns_user_id ON patterns(user_id);
 CREATE INDEX IF NOT EXISTS idx_stuck_events_attempt_id ON stuck_events(attempt_id);
 CREATE INDEX IF NOT EXISTS idx_reviews_due_at ON reviews(due_at);
+CREATE INDEX IF NOT EXISTS idx_ai_analyses_user_kind ON ai_analyses(user_id, kind, created_at DESC);

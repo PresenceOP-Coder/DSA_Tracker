@@ -9,8 +9,12 @@ import (
 	"testing"
 
 	"dsa-tracker/internal/ai"
+	"dsa-tracker/internal/auth"
 	"dsa-tracker/internal/db"
 	"dsa-tracker/internal/model"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 type stubAnalyzer struct{}
@@ -215,5 +219,83 @@ func TestAttemptAPILifecycle(t *testing.T) {
 	srv.Handler().ServeHTTP(delRec, delReq)
 	if delRec.Code != http.StatusNoContent {
 		t.Fatalf("DELETE status = %d", delRec.Code)
+	}
+}
+
+func signTestJWT(t *testing.T, secret, sub string) string {
+	t.Helper()
+	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"sub": sub,
+		"exp": time.Now().Add(time.Hour).Unix(),
+	})
+	s, err := tok.SignedString([]byte(secret))
+	if err != nil {
+		t.Fatalf("sign jwt: %v", err)
+	}
+	return s
+}
+
+func TestAuthenticatedMultiUserIsolation(t *testing.T) {
+	secret := "test-supabase-secret"
+	t.Setenv("SUPABASE_JWT_SECRET", secret)
+
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer conn.Close()
+
+	verifier := auth.NewSupabaseVerifierFromEnv()
+	srv := NewServerFull(db.NewStore(conn), nil, stubAnalyzer{}, nil, verifier)
+
+	// Unauthenticated /api/attempts fails with 401; /api/config stays public.
+	cfgReq := httptest.NewRequest(http.MethodGet, "/api/config", nil)
+	cfgRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(cfgRec, cfgReq)
+	if cfgRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/config status = %d", cfgRec.Code)
+	}
+
+	unauthReq := httptest.NewRequest(http.MethodGet, "/api/attempts", nil)
+	unauthRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(unauthRec, unauthReq)
+	if unauthRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", unauthRec.Code)
+	}
+
+	tokA := signTestJWT(t, secret, "supabase-user-a")
+	tokB := signTestJWT(t, secret, "supabase-user-b")
+
+	// User A creates an attempt.
+	createReq := httptest.NewRequest(http.MethodPost, "/api/attempts", bytes.NewBufferString(`{"title":"Two Sum","outcome":"solo","click":"Map complements"}`))
+	createReq.Header.Set("Authorization", "Bearer "+tokA)
+	createRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(createRec, createReq)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, body = %s", createRec.Code, createRec.Body.String())
+	}
+
+	// User B sees 0 attempts and gets 404 when requesting User A's attempt directly.
+	listBReq := httptest.NewRequest(http.MethodGet, "/api/attempts", nil)
+	listBReq.Header.Set("Authorization", "Bearer "+tokB)
+	listBRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(listBRec, listBReq)
+	if listBRec.Code != http.StatusOK {
+		t.Fatalf("listB status = %d", listBRec.Code)
+	}
+	var listResp struct {
+		Attempts []model.Attempt `json:"attempts"`
+	}
+	_ = json.NewDecoder(listBRec.Body).Decode(&listResp)
+	if len(listResp.Attempts) != 0 {
+		t.Fatalf("expected 0 attempts for user B, got %d", len(listResp.Attempts))
+	}
+
+	getBReq := httptest.NewRequest(http.MethodGet, "/api/attempts/1", nil)
+	getBReq.Header.Set("Authorization", "Bearer "+tokB)
+	getBRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(getBRec, getBReq)
+	if getBRec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 when user B reads user A attempt, got %d", getBRec.Code)
 	}
 }

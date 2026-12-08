@@ -12,21 +12,19 @@ import (
 
 const KindAggregateReport = "aggregate_report"
 
-func (s *Store) SaveAggregateReport(ctx context.Context, res model.AggregateReportResult, modelName string) (*model.AggregateReport, error) {
+func (s *Store) SaveAggregateReport(ctx context.Context, userID string, res model.AggregateReportResult, modelName string) (*model.AggregateReport, error) {
+	userID = normUser(userID)
 	raw, err := json.Marshal(res)
 	if err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()
-	dbRes, err := s.db.ExecContext(ctx,
-		`INSERT INTO ai_analyses (attempt_id, kind, result_json, model, created_at)
-		VALUES (NULL, ?, ?, ?, ?)`,
-		KindAggregateReport, string(raw), nullString(modelName), now,
-	)
-	if err != nil {
-		return nil, err
-	}
-	id, err := dbRes.LastInsertId()
+	var id int64
+	err = s.db.QueryRowContext(ctx,
+		s.q(`INSERT INTO ai_analyses (user_id, attempt_id, kind, result_json, model, created_at)
+		VALUES (?, NULL, ?, ?, ?, ?) RETURNING id`),
+		userID, KindAggregateReport, string(raw), nullString(modelName), now,
+	).Scan(&id)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +37,8 @@ func (s *Store) SaveAggregateReport(ctx context.Context, res model.AggregateRepo
 	}, nil
 }
 
-func (s *Store) GetLatestAggregateReport(ctx context.Context) (*model.AggregateReport, error) {
+func (s *Store) GetLatestAggregateReport(ctx context.Context, userID string) (*model.AggregateReport, error) {
+	userID = normUser(userID)
 	var (
 		id         int64
 		kind       string
@@ -48,12 +47,12 @@ func (s *Store) GetLatestAggregateReport(ctx context.Context) (*model.AggregateR
 		createdAt  time.Time
 	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, kind, result_json, model, created_at
+		s.q(`SELECT id, kind, result_json, model, created_at
 		FROM ai_analyses
-		WHERE attempt_id IS NULL AND kind = ?
+		WHERE user_id = ? AND attempt_id IS NULL AND kind = ?
 		ORDER BY created_at DESC, id DESC
-		LIMIT 1`,
-		KindAggregateReport,
+		LIMIT 1`),
+		userID, KindAggregateReport,
 	).Scan(&id, &kind, &resultJSON, &modelName, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound

@@ -15,8 +15,9 @@ import (
 
 const KindAttemptAnalysis = "attempt_analysis"
 
-func (s *Store) SaveAttemptAnalysis(ctx context.Context, attemptID int64, res model.AttemptAnalysisResult, modelName string) (*model.AIAnalysis, error) {
-	if _, err := s.GetAttempt(ctx, attemptID); err != nil {
+func (s *Store) SaveAttemptAnalysis(ctx context.Context, userID string, attemptID int64, res model.AttemptAnalysisResult, modelName string) (*model.AIAnalysis, error) {
+	userID = normUser(userID)
+	if _, err := s.GetAttempt(ctx, userID, attemptID); err != nil {
 		return nil, err
 	}
 
@@ -26,19 +27,16 @@ func (s *Store) SaveAttemptAnalysis(ctx context.Context, attemptID int64, res mo
 	}
 	now := time.Now().UTC()
 
-	dbRes, err := s.db.ExecContext(ctx,
-		`INSERT INTO ai_analyses (attempt_id, kind, result_json, model, created_at)
-		VALUES (?, ?, ?, ?, ?)`,
-		attemptID, KindAttemptAnalysis, string(rawJSON), nullString(modelName), now,
-	)
+	var id int64
+	err = s.db.QueryRowContext(ctx,
+		s.q(`INSERT INTO ai_analyses (user_id, attempt_id, kind, result_json, model, created_at)
+		VALUES (?, ?, ?, ?, ?, ?) RETURNING id`),
+		userID, attemptID, KindAttemptAnalysis, string(rawJSON), nullString(modelName), now,
+	).Scan(&id)
 	if err != nil {
 		return nil, err
 	}
-	id, err := dbRes.LastInsertId()
-	if err != nil {
-		return nil, err
-	}
-	return s.GetAnalysis(ctx, id)
+	return s.GetAnalysis(ctx, userID, id)
 }
 
 func scanAnalysisRow(scanner interface{ Scan(...any) error }) (model.AIAnalysis, error) {
@@ -70,11 +68,12 @@ func scanAnalysisRow(scanner interface{ Scan(...any) error }) (model.AIAnalysis,
 	return out, nil
 }
 
-func (s *Store) GetAnalysis(ctx context.Context, id int64) (*model.AIAnalysis, error) {
+func (s *Store) GetAnalysis(ctx context.Context, userID string, id int64) (*model.AIAnalysis, error) {
+	userID = normUser(userID)
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, attempt_id, kind, result_json, model, user_verdict, created_at
+		s.q(`SELECT id, attempt_id, kind, result_json, model, user_verdict, created_at
 		FROM ai_analyses
-		WHERE id = ?`, id,
+		WHERE id = ? AND user_id = ?`), id, userID,
 	)
 	out, err := scanAnalysisRow(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -94,8 +93,9 @@ type VerdictInput struct {
 	ApplyToAttempt bool   `json:"apply_to_attempt"`
 }
 
-func (s *Store) SetAnalysisVerdict(ctx context.Context, id int64, in VerdictInput) (*model.AIAnalysis, error) {
-	existing, err := s.GetAnalysis(ctx, id)
+func (s *Store) SetAnalysisVerdict(ctx context.Context, userID string, id int64, in VerdictInput) (*model.AIAnalysis, error) {
+	userID = normUser(userID)
+	existing, err := s.GetAnalysis(ctx, userID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -136,16 +136,16 @@ func (s *Store) SetAnalysisVerdict(ctx context.Context, id int64, in VerdictInpu
 	defer tx.Rollback()
 
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE ai_analyses SET user_verdict = ? WHERE id = ?`,
-		string(rawVerdict), id,
+		s.q(`UPDATE ai_analyses SET user_verdict = ? WHERE id = ? AND user_id = ?`),
+		string(rawVerdict), id, userID,
 	); err != nil {
 		return nil, err
 	}
 
 	if in.ApplyToAttempt && existing.AttemptID != nil && verdict.MistakeType != "" {
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE attempts SET mistake_type = ? WHERE id = ?`,
-			verdict.MistakeType, *existing.AttemptID,
+			s.q(`UPDATE attempts SET mistake_type = ? WHERE id = ? AND user_id = ?`),
+			verdict.MistakeType, *existing.AttemptID, userID,
 		); err != nil {
 			return nil, err
 		}
@@ -155,23 +155,24 @@ func (s *Store) SetAnalysisVerdict(ctx context.Context, id int64, in VerdictInpu
 		return nil, err
 	}
 
-	return s.GetAnalysis(ctx, id)
+	return s.GetAnalysis(ctx, userID, id)
 }
 
 // ListRecentOverrides returns recent user-overridden analyses to feed as few-shot calibration examples.
-func (s *Store) ListRecentOverrides(ctx context.Context, limit int) ([]ai.FewShotExample, error) {
+func (s *Store) ListRecentOverrides(ctx context.Context, userID string, limit int) ([]ai.FewShotExample, error) {
+	userID = normUser(userID)
 	if limit <= 0 {
 		limit = 3
 	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT p.title, a.click, aa.result_json, aa.user_verdict
+		s.q(`SELECT p.title, a.click, aa.result_json, aa.user_verdict
 		FROM ai_analyses aa
 		JOIN attempts a ON a.id = aa.attempt_id
 		JOIN problems p ON p.id = a.problem_id
-		WHERE aa.kind = ? AND aa.user_verdict IS NOT NULL
+		WHERE aa.user_id = ? AND aa.kind = ? AND aa.user_verdict IS NOT NULL
 		ORDER BY aa.created_at DESC, aa.id DESC
-		LIMIT 20`,
-		KindAttemptAnalysis,
+		LIMIT 20`),
+		userID, KindAttemptAnalysis,
 	)
 	if err != nil {
 		return nil, err

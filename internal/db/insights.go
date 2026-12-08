@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"math"
 
 	"dsa-tracker/internal/model"
@@ -20,7 +21,8 @@ func nullFloatPtr(v sql.NullFloat64) *float64 {
 	return &r
 }
 
-func (s *Store) GetInsights(ctx context.Context) (*model.InsightsReport, error) {
+func (s *Store) GetInsights(ctx context.Context, userID string) (*model.InsightsReport, error) {
+	userID = normUser(userID)
 	report := &model.InsightsReport{
 		Mistakes:               []model.MistakeStat{},
 		MistakesByMonth:        []model.MonthlyMistakeStat{},
@@ -32,7 +34,7 @@ func (s *Store) GetInsights(ctx context.Context) (*model.InsightsReport, error) 
 
 	// 1. Summary metrics + stuck timing comparison.
 	var avgDur, avgFirstStuck, avgStuckTotal sql.NullFloat64
-	err := s.db.QueryRowContext(ctx, `
+	err := s.db.QueryRowContext(ctx, s.q(`
 		SELECT
 			COUNT(*) AS total_attempts,
 			COUNT(DISTINCT problem_id) AS total_problems,
@@ -42,7 +44,8 @@ func (s *Store) GetInsights(ctx context.Context) (*model.InsightsReport, error) 
 			COALESCE(SUM(CASE WHEN outcome = 'gave_up' THEN 1 ELSE 0 END), 0),
 			AVG(duration_sec)
 		FROM attempts
-	`).Scan(
+		WHERE user_id = ?
+	`), userID).Scan(
 		&report.Summary.TotalAttempts,
 		&report.Summary.TotalProblems,
 		&report.Summary.SoloCount,
@@ -59,15 +62,16 @@ func (s *Store) GetInsights(ctx context.Context) (*model.InsightsReport, error) 
 	}
 	report.Summary.AvgDurationSec = nullFloatPtr(avgDur)
 
-	err = s.db.QueryRowContext(ctx, `
+	err = s.db.QueryRowContext(ctx, s.q(`
 		WITH first_stuck AS (
 			SELECT se.attempt_id, MIN(se.at_sec) AS first_at, a.duration_sec
 			FROM stuck_events se
 			JOIN attempts a ON a.id = se.attempt_id
-			GROUP BY se.attempt_id
+			WHERE a.user_id = ?
+			GROUP BY se.attempt_id, a.duration_sec
 		)
 		SELECT AVG(first_at), AVG(duration_sec) FROM first_stuck
-	`).Scan(&avgFirstStuck, &avgStuckTotal)
+	`), userID).Scan(&avgFirstStuck, &avgStuckTotal)
 	if err != nil {
 		return nil, err
 	}
@@ -75,13 +79,13 @@ func (s *Store) GetInsights(ctx context.Context) (*model.InsightsReport, error) 
 	report.Summary.AvgDurationWhenStuckSec = nullFloatPtr(avgStuckTotal)
 
 	// 2. Mistake types ranked by frequency.
-	mRows, err := s.db.QueryContext(ctx, `
+	mRows, err := s.db.QueryContext(ctx, s.q(`
 		SELECT mistake_type, COUNT(*) AS cnt
 		FROM attempts
-		WHERE COALESCE(mistake_type, '') != ''
+		WHERE user_id = ? AND COALESCE(mistake_type, '') != ''
 		GROUP BY mistake_type
 		ORDER BY cnt DESC, mistake_type ASC
-	`)
+	`), userID)
 	if err != nil {
 		return nil, err
 	}
@@ -106,14 +110,15 @@ func (s *Store) GetInsights(ctx context.Context) (*model.InsightsReport, error) 
 	}
 
 	// 3. Mistake types per month.
-	mmRows, err := s.db.QueryContext(ctx, `
-		SELECT COALESCE(strftime('%Y-%m', started_at), substr(started_at, 1, 7)) AS ym, mistake_type, COUNT(*) AS cnt
+	monthSQL := fmt.Sprintf(`
+		SELECT %s AS ym, mistake_type, COUNT(*) AS cnt
 		FROM attempts
-		WHERE COALESCE(mistake_type, '') != ''
+		WHERE user_id = ? AND COALESCE(mistake_type, '') != ''
 		GROUP BY ym, mistake_type
 		ORDER BY ym DESC, cnt DESC, mistake_type ASC
 		LIMIT 60
-	`)
+	`, s.monthExpr("started_at"))
+	mmRows, err := s.db.QueryContext(ctx, s.q(monthSQL), userID)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +135,7 @@ func (s *Store) GetInsights(ctx context.Context) (*model.InsightsReport, error) 
 	}
 
 	// 4. Per-pattern solve rate, duration, and review failure rate.
-	pRows, err := s.db.QueryContext(ctx, `
+	pRows, err := s.db.QueryContext(ctx, s.q(`
 		SELECT
 			pat.name,
 			COUNT(*) AS total,
@@ -145,9 +150,10 @@ func (s *Store) GetInsights(ctx context.Context) (*model.InsightsReport, error) 
 		JOIN attempt_patterns ap ON ap.pattern_id = pat.id
 		JOIN attempts a ON a.id = ap.attempt_id
 		LEFT JOIN reviews r ON r.attempt_id = a.id
+		WHERE a.user_id = ?
 		GROUP BY pat.id, pat.name
-		ORDER BY (CAST(solo_cnt AS REAL) / COUNT(*)) ASC, total DESC, pat.name ASC
-	`)
+		ORDER BY (CAST(COALESCE(SUM(CASE WHEN a.outcome = 'solo' THEN 1 ELSE 0 END), 0) AS DOUBLE PRECISION) / COUNT(*)) ASC, total DESC, pat.name ASC
+	`), userID)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +182,7 @@ func (s *Store) GetInsights(ctx context.Context) (*model.InsightsReport, error) 
 	}
 
 	// 5. Problems that repeatedly needed hints, solutions, or gave up.
-	spRows, err := s.db.QueryContext(ctx, `
+	spRows, err := s.db.QueryContext(ctx, s.q(`
 		SELECT
 			p.id, p.title, COALESCE(p.platform, ''), COALESCE(p.difficulty, ''), COALESCE(p.url, ''),
 			COUNT(*) AS total_attempts,
@@ -184,17 +190,18 @@ func (s *Store) GetInsights(ctx context.Context) (*model.InsightsReport, error) 
 			COALESCE((
 				SELECT a2.mistake_type
 				FROM attempts a2
-				WHERE a2.problem_id = p.id AND COALESCE(a2.mistake_type, '') != ''
+				WHERE a2.problem_id = p.id AND a2.user_id = ? AND COALESCE(a2.mistake_type, '') != ''
 				ORDER BY a2.started_at DESC, a2.id DESC
 				LIMIT 1
 			), '') AS latest_mistake
 		FROM problems p
 		JOIN attempts a ON a.problem_id = p.id
-		GROUP BY p.id
-		HAVING non_solo >= 2
+		WHERE a.user_id = ?
+		GROUP BY p.id, p.title, p.platform, p.difficulty, p.url
+		HAVING SUM(CASE WHEN a.outcome IN ('hint', 'saw_solution', 'gave_up') THEN 1 ELSE 0 END) >= 2
 		ORDER BY non_solo DESC, total_attempts DESC, p.title ASC
 		LIMIT 20
-	`)
+	`), userID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -214,14 +221,14 @@ func (s *Store) GetInsights(ctx context.Context) (*model.InsightsReport, error) 
 	}
 
 	// 6. High-confidence miscalibration (confidence >= 4 but outcome poor).
-	mcRows, err := s.db.QueryContext(ctx, `
+	mcRows, err := s.db.QueryContext(ctx, s.q(`
 		SELECT a.id, p.title, a.outcome, a.confidence, COALESCE(a.mistake_type, ''), a.click, a.started_at
 		FROM attempts a
 		JOIN problems p ON p.id = a.problem_id
-		WHERE a.confidence >= 4 AND a.outcome IN ('saw_solution', 'gave_up')
+		WHERE a.user_id = ? AND a.confidence >= 4 AND a.outcome IN ('saw_solution', 'gave_up')
 		ORDER BY a.started_at DESC, a.id DESC
 		LIMIT 20
-	`)
+	`), userID)
 	if err != nil {
 		return nil, err
 	}
@@ -240,18 +247,18 @@ func (s *Store) GetInsights(ctx context.Context) (*model.InsightsReport, error) 
 		return nil, err
 	}
 
-	// 7. "Same mistake again" clusters: repeated (pattern, mistake_type) pairs, falling back to mistake_type.
-	smRows, err := s.db.QueryContext(ctx, `
+	// 7. "Same mistake again" clusters: repeated (pattern, mistake_type) pairs.
+	smRows, err := s.db.QueryContext(ctx, s.q(`
 		SELECT a.mistake_type, pat.name, COUNT(DISTINCT a.id) AS cnt
 		FROM attempts a
 		JOIN attempt_patterns ap ON ap.attempt_id = a.id
 		JOIN patterns pat ON pat.id = ap.pattern_id
-		WHERE COALESCE(a.mistake_type, '') != ''
+		WHERE a.user_id = ? AND COALESCE(a.mistake_type, '') != ''
 		GROUP BY a.mistake_type, pat.id, pat.name
-		HAVING cnt >= 2
+		HAVING COUNT(DISTINCT a.id) >= 2
 		ORDER BY cnt DESC, a.mistake_type ASC, pat.name ASC
 		LIMIT 10
-	`)
+	`), userID)
 	if err != nil {
 		return nil, err
 	}
@@ -270,16 +277,16 @@ func (s *Store) GetInsights(ctx context.Context) (*model.InsightsReport, error) 
 	// Hydrate up to 3 recent example attempts per cluster.
 	for i := range report.SameMistakeAgain {
 		c := &report.SameMistakeAgain[i]
-		exRows, err := s.db.QueryContext(ctx, `
+		exRows, err := s.db.QueryContext(ctx, s.q(`
 			SELECT a.id, p.title, a.click, a.started_at
 			FROM attempts a
 			JOIN problems p ON p.id = a.problem_id
 			JOIN attempt_patterns ap ON ap.attempt_id = a.id
 			JOIN patterns pat ON pat.id = ap.pattern_id
-			WHERE a.mistake_type = ? AND pat.name = ?
+			WHERE a.user_id = ? AND a.mistake_type = ? AND pat.name = ?
 			ORDER BY a.started_at DESC, a.id DESC
 			LIMIT 3
-		`, c.MistakeType, c.Pattern)
+		`), userID, c.MistakeType, c.Pattern)
 		if err != nil {
 			return nil, err
 		}

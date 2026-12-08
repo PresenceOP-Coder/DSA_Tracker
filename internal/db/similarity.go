@@ -4,17 +4,19 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"time"
 
 	"dsa-tracker/internal/ai"
 	"dsa-tracker/internal/model"
 )
 
-func (s *Store) FindSimilarForAttempt(ctx context.Context, attemptID int64, limit int) ([]model.SimilarAttempt, error) {
-	a, err := s.GetAttempt(ctx, attemptID)
+func (s *Store) FindSimilarForAttempt(ctx context.Context, userID string, attemptID int64, limit int) ([]model.SimilarAttempt, error) {
+	userID = normUser(userID)
+	a, err := s.GetAttempt(ctx, userID, attemptID)
 	if err != nil {
 		return nil, err
 	}
-	return s.FindSimilar(ctx, model.SimilarSearchInput{
+	return s.FindSimilar(ctx, userID, model.SimilarSearchInput{
 		Click:         a.Click,
 		StuckReason:   a.StuckReason,
 		FirstInstinct: a.FirstInstinct,
@@ -24,7 +26,8 @@ func (s *Store) FindSimilarForAttempt(ctx context.Context, attemptID int64, limi
 	}, limit)
 }
 
-func (s *Store) FindSimilar(ctx context.Context, in model.SimilarSearchInput, limit int) ([]model.SimilarAttempt, error) {
+func (s *Store) FindSimilar(ctx context.Context, userID string, in model.SimilarSearchInput, limit int) ([]model.SimilarAttempt, error) {
+	userID = normUser(userID)
 	if limit <= 0 || limit > 20 {
 		limit = 5
 	}
@@ -40,17 +43,17 @@ func (s *Store) FindSimilar(ctx context.Context, in model.SimilarSearchInput, li
 		}
 	}
 
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := s.db.QueryContext(ctx, s.q(`
 		SELECT
 			a.id, p.title, a.outcome, COALESCE(a.mistake_type, ''), a.click,
 			COALESCE(a.stuck_reason, ''), COALESCE(a.first_instinct, ''), a.started_at, e.vector
 		FROM attempts a
 		JOIN problems p ON p.id = a.problem_id
 		LEFT JOIN embeddings e ON e.attempt_id = a.id
-		WHERE a.id != ?
+		WHERE a.user_id = ? AND a.id != ?
 		ORDER BY a.started_at DESC, a.id DESC
 		LIMIT 1000
-	`, in.ExcludeID)
+	`), userID, in.ExcludeID)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +63,6 @@ func (s *Store) FindSimilar(ctx context.Context, in model.SimilarSearchInput, li
 		item model.SimilarAttempt
 	}
 	var candidates []candidate
-	var attemptIDs []int64
 
 	for rows.Next() {
 		var (
@@ -71,7 +73,7 @@ func (s *Store) FindSimilar(ctx context.Context, in model.SimilarSearchInput, li
 			click       string
 			stuckReason string
 			instinct    string
-			startedAt   = model.SimilarAttempt{}.StartedAt
+			startedAt   time.Time
 			vecBlob     []byte
 		)
 		if err := rows.Scan(&id, &title, &outcome, &mistakeType, &click, &stuckReason, &instinct, &startedAt, &vecBlob); err != nil {
@@ -103,7 +105,6 @@ func (s *Store) FindSimilar(ctx context.Context, in model.SimilarSearchInput, li
 				StartedAt:    startedAt,
 			},
 		})
-		attemptIDs = append(attemptIDs, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -113,13 +114,13 @@ func (s *Store) FindSimilar(ctx context.Context, in model.SimilarSearchInput, li
 		return []model.SimilarAttempt{}, nil
 	}
 
-	// Load pattern tags for candidate attempts.
 	patMap := make(map[int64][]string)
-	pRows, err := s.db.QueryContext(ctx, `
+	pRows, err := s.db.QueryContext(ctx, s.q(`
 		SELECT ap.attempt_id, pat.name
 		FROM attempt_patterns ap
 		JOIN patterns pat ON pat.id = ap.pattern_id
-	`)
+		WHERE pat.user_id = ?
+	`), userID)
 	if err != nil {
 		return nil, err
 	}
