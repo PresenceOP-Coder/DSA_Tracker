@@ -24,7 +24,7 @@ async function main() {
   fs.rmSync(FONTS_DIR, { recursive: true, force: true })
   fs.mkdirSync(FONTS_DIR, { recursive: true })
 
-  // Keep latin and latin-ext blocks for clean size & full Unicode punctuation coverage
+  // keep latin and latin-ext only to bound bundle size
   const blockRe = /\/\*\s*([a-z-]+)\s*\*\/\s*@font-face\s*\{([^}]+)\}/g
   const localBlocks = []
   const downloaded = new Map()

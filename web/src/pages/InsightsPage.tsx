@@ -226,7 +226,6 @@ export function InsightsPage({
 
           <div className="asym-layout insights-asym">
             <div className="asym-main">
-              {/* KPI Summary Grid */}
               <section className="kpi-grid" aria-label="Summary metrics">
                 <div
                   className={`kpi-card stagger-enter ${effects === 'full' ? 'tilt-card' : ''}`}
@@ -288,7 +287,6 @@ export function InsightsPage({
                 </div>
               </section>
 
-              {/* Mistake Frequency + Same Mistake Clusters */}
               <div className="insights-two-col">
                 <section className="insight-panel game-panel has-folder-tab">
                   <span className="folder-tab" aria-hidden="true">
@@ -395,7 +393,6 @@ export function InsightsPage({
                 </section>
               </div>
 
-              {/* Weak Patterns Table */}
               <section className="insight-panel game-panel has-folder-tab">
                 <span className="folder-tab" aria-hidden="true">
                   WEAK PATTERNS
@@ -478,7 +475,6 @@ export function InsightsPage({
                 )}
               </section>
 
-              {/* Repeat Struggle Problems & Miscalibration */}
               <div className="insights-two-col">
                 <section className="insight-panel game-panel has-folder-tab">
                   <span className="folder-tab" aria-hidden="true">
@@ -559,7 +555,6 @@ export function InsightsPage({
             </div>
 
             <aside className="asym-side sticky-col insights-side" aria-label="AI Coach and Pattern Party">
-              {/* Rotom AI Aggregate Report */}
               <section
                 className="insight-panel ai-report-panel game-panel has-folder-tab"
                 aria-label="AI weekly aggregate report"
@@ -673,7 +668,6 @@ export function InsightsPage({
                 )}
               </section>
 
-              {/* Battle Party Bar (Strongest 6 + Needs training red HP bars) */}
               {report.patterns.length > 0 && (() => {
                 const sortedStrongest = [...report.patterns].sort(
                   (a, b) => b.solo_rate - a.solo_rate || b.total - a.total

@@ -50,10 +50,7 @@ export function getInitialFlavor(): boolean {
   return true
 }
 
-/**
- * Circular clip-path View Transition expanding from the toggle button's center.
- * Falls back to an instant state swap when unsupported or Effects === 'off'.
- */
+// circular wipe from toggle button when supported
 export function runThemeTransition(
   triggerEl: HTMLElement | null,
   nextTheme: Theme,

@@ -42,7 +42,7 @@ export const ALL_POKEMON_TYPES: PokemonType[] = [
   'fairy',
 ]
 
-// Colors live in theme/tokens.css; each pair is verified >= 4.5:1 WCAG AA contrast.
+// colors live in theme/tokens.css
 const TYPE_PALETTE: Record<PokemonType, { bg: string; fg: string; label: string }> = {
   psychic: { bg: 'var(--type-psychic-bg)', fg: 'var(--type-psychic-fg)', label: 'Psychic' },
   fire: { bg: 'var(--type-fire-bg)', fg: 'var(--type-fire-fg)', label: 'Fire' },

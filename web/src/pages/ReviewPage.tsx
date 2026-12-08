@@ -344,7 +344,6 @@ export function ReviewPage({
                   {revealBurst && <div className="review-burst-ring" aria-hidden="true" />}
 
                   <div className="tcg-card-inner">
-                    {/* Top TCG Name Bar */}
                     <header className="tcg-name-bar">
                       <div className="tcg-title-group">
                         <span className="tcg-stage-tag">
@@ -364,7 +363,6 @@ export function ReviewPage({
                       </div>
                     </header>
 
-                    {/* TCG Artwork Frame */}
                     <div className="tcg-art-window">
                       {cardDex && (
                         <img
@@ -388,7 +386,6 @@ export function ReviewPage({
                       </div>
                     </div>
 
-                    {/* Pattern Energy Strip */}
                     <div className="tcg-energy-strip">
                       <div className="tcg-energy-icons">
                         {currentCard.attempt.patterns.length > 0 ? (
@@ -433,7 +430,6 @@ export function ReviewPage({
                       </div>
                     )}
 
-                    {/* TCG Attack / Move Box */}
                     <div className="tcg-move-box">
                       <div className="tcg-move-head">
                         <div className="tcg-move-cost">
@@ -455,7 +451,6 @@ export function ReviewPage({
                       </p>
                     </div>
 
-                    {/* TCG Card Footer: Reveal CTA on front OR Key Insight on back */}
                     {!revealed ? (
                       <div className="tcg-footer-reveal">
                         <button

@@ -32,7 +32,7 @@ func (s *Store) GetInsights(ctx context.Context, userID string) (*model.Insights
 		SameMistakeAgain:       []model.SameMistakeCluster{},
 	}
 
-	// 1. Summary metrics + stuck timing comparison.
+	// summary metrics + stuck timing
 	var avgDur, avgFirstStuck, avgStuckTotal sql.NullFloat64
 	err := s.db.QueryRowContext(ctx, s.q(`
 		SELECT
@@ -78,7 +78,7 @@ func (s *Store) GetInsights(ctx context.Context, userID string) (*model.Insights
 	report.Summary.AvgFirstStuckSec = nullFloatPtr(avgFirstStuck)
 	report.Summary.AvgDurationWhenStuckSec = nullFloatPtr(avgStuckTotal)
 
-	// 2. Mistake types ranked by frequency.
+	// mistake frequency
 	mRows, err := s.db.QueryContext(ctx, s.q(`
 		SELECT mistake_type, COUNT(*) AS cnt
 		FROM attempts
@@ -109,7 +109,7 @@ func (s *Store) GetInsights(ctx context.Context, userID string) (*model.Insights
 		}
 	}
 
-	// 3. Mistake types per month.
+	// monthly mistakes
 	monthSQL := fmt.Sprintf(`
 		SELECT %s AS ym, mistake_type, COUNT(*) AS cnt
 		FROM attempts
@@ -134,7 +134,7 @@ func (s *Store) GetInsights(ctx context.Context, userID string) (*model.Insights
 		return nil, err
 	}
 
-	// 4. Per-pattern solve rate, duration, and review failure rate.
+	// per-pattern solve rate and review fail rate
 	pRows, err := s.db.QueryContext(ctx, s.q(`
 		SELECT
 			pat.name,
@@ -181,7 +181,7 @@ func (s *Store) GetInsights(ctx context.Context, userID string) (*model.Insights
 		return nil, err
 	}
 
-	// 5. Problems that repeatedly needed hints, solutions, or gave up.
+	// repeat struggles (2+ non-solo attempts)
 	spRows, err := s.db.QueryContext(ctx, s.q(`
 		SELECT
 			p.id, p.title, COALESCE(p.platform, ''), COALESCE(p.difficulty, ''), COALESCE(p.url, ''),
@@ -220,7 +220,7 @@ func (s *Store) GetInsights(ctx context.Context, userID string) (*model.Insights
 		return nil, err
 	}
 
-	// 6. High-confidence miscalibration (confidence >= 4 but outcome poor).
+	// high-confidence misses (conf >= 4 but needed solution / gave up)
 	mcRows, err := s.db.QueryContext(ctx, s.q(`
 		SELECT a.id, p.title, a.outcome, a.confidence, COALESCE(a.mistake_type, ''), a.click, a.started_at
 		FROM attempts a
@@ -247,7 +247,7 @@ func (s *Store) GetInsights(ctx context.Context, userID string) (*model.Insights
 		return nil, err
 	}
 
-	// 7. "Same mistake again" clusters: repeated (pattern, mistake_type) pairs.
+	// repeated (pattern, mistake_type) clusters
 	smRows, err := s.db.QueryContext(ctx, s.q(`
 		SELECT a.mistake_type, pat.name, COUNT(DISTINCT a.id) AS cnt
 		FROM attempts a
@@ -274,7 +274,7 @@ func (s *Store) GetInsights(ctx context.Context, userID string) (*model.Insights
 		return nil, err
 	}
 
-	// Hydrate up to 3 recent example attempts per cluster.
+	// attach up to 3 example attempts per cluster
 	for i := range report.SameMistakeAgain {
 		c := &report.SameMistakeAgain[i]
 		exRows, err := s.db.QueryContext(ctx, s.q(`

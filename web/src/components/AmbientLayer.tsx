@@ -84,7 +84,6 @@ export function AmbientLayer({ theme, effects, stage = 3 }: AmbientLayerProps) {
       className={`ambient-root ${paused ? 'ambient-paused' : ''}`}
       aria-hidden="true"
     >
-      {/* Static faint Poké Ball & type-symbol corner watermarks */}
       <div className="corner-watermark corner-watermark-tl" />
       <img
         src={pokeBall}

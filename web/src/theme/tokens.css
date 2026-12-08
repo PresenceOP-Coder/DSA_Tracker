@@ -1,14 +1,9 @@
-/* ==========================================================================
-   DSA Mistake Journal — Game UI / Pokédex / TCG Theme Tokens
-   Light: Alakazam ("psychic gym by day")
-   Dark:  Gengar   ("ghost gym at night")
-   All text & control combinations verified >= 4.5:1 WCAG AA contrast.
-   ========================================================================== */
+/* theme tokens: light (alakazam) and dark (gengar) */
 
 :root {
   color-scheme: light;
 
-  /* Psychic Gym by Day (Light / Alakazam) */
+  /* light theme (alakazam) */
   --bg: #fff1b8;
   --bg-2: #ffe58f;
   --panel: #fffbeb;
@@ -137,7 +132,7 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-pixel: 'Silkscreen', var(--font-mono);
 
-  /* 18 Pokemon Type Chips (AA contrast verified >= 4.5:1) */
+  /* 18 pokemon type chip colors */
   --type-psychic-bg: #f85888;
   --type-psychic-fg: #1f0c14;
   --type-fire-bg: #f08030;
@@ -179,7 +174,7 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  /* Ghost Gym at Night (Dark / Gengar) */
+  /* dark theme (gengar) */
   --bg: #120a24;
   --bg-2: #1b1033;
   --panel: #2a1b4a;
@@ -289,7 +284,7 @@
   --grain-opacity: 0.055;
 }
 
-/* Reduced motion & Off mode collapse durations to instant */
+/* instant transitions when effects are off or reduced-motion is on */
 :root[data-effects='off'] {
   --dur-micro: 0ms;
   --dur-ui: 0ms;

@@ -150,7 +150,6 @@ export function AnalysisPanel({ attempt, effects = 'full', onUpdated }: Analysis
 
       {latest && (
         <div className="ai-body">
-          {/* Click Critic + Coach Dialogue */}
           <div className="critic-top">
             <span className="detail-section-label">
               <Sparkles size={12} /> Click critic
@@ -207,7 +206,6 @@ export function AnalysisPanel({ attempt, effects = 'full', onUpdated }: Analysis
             </div>
           </div>
 
-          {/* User verdict / override */}
           {latest.user_verdict && !overriding ? (
             <div className="verdict-saved">
               <div>

@@ -77,7 +77,6 @@ export function HistoryPage({
   const [savingEdit, setSavingEdit] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
 
-  // Editable fields state
   const [editClick, setEditClick] = useState('')
   const [editOutcome, setEditOutcome] = useState<Outcome>('solo')
   const [editMistake, setEditMistake] = useState('')
@@ -584,7 +583,6 @@ export function HistoryPage({
                   </div>
                 </div>
 
-                {/* Big Pokédex Screen Display */}
                 <div className="pokedex-detail-hero">
                   <div className={`pokedex-detail-art-frame ${selectedStatus.statusClass}`}>
                     <img

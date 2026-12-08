@@ -39,7 +39,7 @@ func ParseRating(raw string) (Rating, error) {
 	}
 }
 
-// Schedule applies the simplified SM-2 rules from the spec.
+// Schedule computes the next SM-2 interval and ease factor.
 func Schedule(cur CardState, rating Rating, now time.Time) (ScheduleResult, error) {
 	ease := cur.Ease
 	if ease < MinEase {

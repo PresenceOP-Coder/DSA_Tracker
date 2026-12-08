@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-// MistakeTaxonomy is the fixed list of mistake categories from the project spec.
+// MistakeTaxonomy lists the supported mistake categories.
 var MistakeTaxonomy = []string{
 	"Misread constraints or problem statement",
 	"Wrong pattern or approach",

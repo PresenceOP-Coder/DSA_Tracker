@@ -85,7 +85,7 @@ async function main() {
     const tasks = []
     const pngJobs = []
 
-    // 1. Core mascot high-res artwork + shiny artwork (224x224 WebP)
+    // mascot artwork + shiny variants
     for (const dex of CORE_DEXES) {
       const rawNorm = path.join(tmpDir, 'core', `${dex}.png`)
       const outNorm = path.join(OUT_DIR, 'core', `${dex}.webp`)
@@ -98,7 +98,7 @@ async function main() {
       pngJobs.push({ src: rawShiny, dst: outShiny, size: 224, quality: 76 })
     }
 
-    // 2. Animated Gen-V sprites (kept as crisp pixelated GIFs)
+    // animated sprites
     for (const dex of PARTY_DEXES) {
       const outGif = path.join(OUT_DIR, 'animated', `${dex}.gif`)
       tasks.push(() =>
@@ -106,7 +106,7 @@ async function main() {
       )
     }
 
-    // 3. Curated 150 Pokedex artworks + shiny artworks (96x96 WebP)
+    // pokedex artwork (normal + shiny)
     for (const dex of POKEDEX_DEXES) {
       const rawNorm = path.join(tmpDir, 'pokedex', `${dex}.png`)
       const outNorm = path.join(OUT_DIR, 'pokedex', `${dex}.webp`)
@@ -119,7 +119,7 @@ async function main() {
       pngJobs.push({ src: rawShiny, dst: outShiny, size: 96, quality: 64 })
     }
 
-    // 4. Items (WebP)
+    // items
     for (const item of ITEMS) {
       const rawItem = path.join(tmpDir, 'items', `${item}.png`)
       const outItem = path.join(OUT_DIR, 'items', `${item}.webp`)
@@ -127,7 +127,7 @@ async function main() {
       pngJobs.push({ src: rawItem, dst: outItem, size: 0, quality: 92 })
     }
 
-    // 5. Type icons 1..18 (WebP)
+    // type badges 1..18
     for (const id of TYPE_IDS) {
       const rawType = path.join(tmpDir, 'types', `${id}.png`)
       const outType = path.join(OUT_DIR, 'types', `${id}.webp`)

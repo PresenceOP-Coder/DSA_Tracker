@@ -2379,11 +2379,7 @@ body {
   }
 }
 
-/* ==========================================================================
-   Phase 3: Save Flight, Stuck Vignette, Hint Icons, 3D Review Card Flip
-   ========================================================================== */
-
-/* Save flight WAAPI overlay & nav bump */
+/* save flight & nav bump */
 .flight-overlay {
   position: fixed;
   inset: 0;
@@ -2784,9 +2780,7 @@ body {
   animation-play-state: paused !important;
 }
 
-/* ==========================================================================
-   Phase 4: Insights Motion, Shimmers & Table Polish
-   ========================================================================== */
+/* skeletons & insights table */
 
 .skeleton-card {
   display: flex;
@@ -2887,9 +2881,7 @@ body {
   animation: none !important;
 }
 
-/* ==========================================================================
-   Follow-up Commit 1: Pixel Sprites, XP Bar, and Trainer Card
-   ========================================================================== */
+/* pixel sprites, xp strip & trainer card */
 
 .pixel-sprite {
   image-rendering: pixelated;
@@ -3209,11 +3201,7 @@ body {
   border-radius: 3px;
 }
 
-/* ==========================================================================
-   Follow-up Commit 2: HPBar, BattleDialogue, BattleMenu, Pokedex, Party
-   ========================================================================== */
-
-/* HP Bar */
+/* hp bar */
 .hpbar-wrap {
   width: 100%;
 }
@@ -3709,11 +3697,7 @@ body {
   animation: none !important;
 }
 
-/* ==========================================================================
-   Follow-up Commit 3: Catch Sequence, Evolution, Shiny Sweep, Tilt, Timer
-   ========================================================================== */
-
-/* Page-load choreography */
+/* card stagger & save sequence */
 .stagger-enter {
   animation: choreo-enter var(--dur-ui) var(--ease-out) both;
   animation-delay: calc(var(--stagger, 0) * 50ms);
@@ -4103,11 +4087,7 @@ body {
   object-fit: contain;
 }
 
-/* ==========================================================================
-   POKEDEX / GAME UI / TCG VISUAL SYSTEM
-   Thick 3px outlines, zero blur shadows, folder tabs, LCD scanlines,
-   starfield/halftone/grain textures, Poké Ball hardware lens + 3 live LEDs
-   ========================================================================== */
+/* pokedex / game ui borders, textures & lcd screens */
 
 /* Page Background Textures */
 :root[data-theme='dark'] body {
@@ -4156,7 +4136,7 @@ body {
   transform: rotate(-18deg);
 }
 
-/* Header: Diagonal Stripes, Pokédex Lens + 3 Live LEDs, No Pill Subtitle */
+/* header stripes, pokedex lens & leds */
 .topbar {
   background-color: var(--header);
   background-image: repeating-linear-gradient(
@@ -4403,7 +4383,7 @@ body {
   text-transform: uppercase;
 }
 
-/* Double-Framed Game Panels + SVG Grain + Diagonal Panel Headers + Folder Tabs */
+/* double-framed panels & folder tabs */
 .game-panel,
 .attempt-card,
 .kpi-card,
@@ -4497,7 +4477,7 @@ body {
   font-size: 15px;
 }
 
-/* LCD Screen Treatment (XP Bar, Timer Clock, Battle Dialogue) */
+/* lcd screen scanlines */
 .lcd-screen {
   background-color: var(--lcd-bg);
   background-image: repeating-linear-gradient(
@@ -4712,7 +4692,7 @@ body {
   border: 2px solid var(--outline);
 }
 
-/* Non-red bar fill for mistake frequency (keep red strictly for danger/stuck/HP-low) */
+/* keep mistake bars distinct from red stuck/hp-low alerts */
 .bar-fill {
   background-color: var(--accent-violet);
   background-image: repeating-linear-gradient(
@@ -4722,7 +4702,7 @@ body {
   );
 }
 
-/* Clean 3D card-flip entrance without preserve-3d clipping bugs */
+/* 3d flip entrance (separate faces so preserve-3d doesn't clip foil) */
 .review-face-revealed {
   animation: tcg-flip-enter 340ms var(--ease-out) both;
 }
@@ -4842,10 +4822,7 @@ body {
 }
 
 
-/* ============================================================================
-   HERO RECOMPOSITION: Asymmetric Layouts, Folder Tabs, TCG Portrait,
-   Pokédex Two-Pane Split, Hero Banners & 8-Badge Trainer Card
-   ============================================================================ */
+/* asymmetric layouts, folder tabs, tcg card & pokedex split */
 
 html,
 body,
@@ -5966,7 +5943,7 @@ body,
   margin-top: 10px;
 }
 
-/* Responsive stacking and mobile polish (390px zero horizontal scroll) */
+/* mobile stacking & 390px overflow fixes */
 @media (max-width: 1024px) {
   .asym-layout,
   .review-asym,

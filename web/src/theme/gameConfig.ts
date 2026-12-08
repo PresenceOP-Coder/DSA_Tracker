@@ -305,7 +305,7 @@ export interface ComputedTrainerProgress {
 export function computeTrainerProgress(input: GameProgressInput): ComputedTrainerProgress {
   const { attempts, reviewCards, extraReviewBonusXp, goodOrEasyCount, weeklyReviewsCount } = input
 
-  // Mastery score over last N attempts + review success rate
+  // blend recent solo rate and review recall for overall mastery
   const recent = [...attempts]
     .sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime())
     .slice(0, GAME_CONFIG.mastery.recentAttemptsWindow)
@@ -345,13 +345,12 @@ export function computeTrainerProgress(input: GameProgressInput): ComputedTraine
   }
   totalXp += redemptionProblemIds.size * GAME_CONFIG.xp.blindRedemption
 
-  // Floor review XP from server-tracked repetitions in case localStorage was cleared
+  // seed review XP from server reps if localStorage was cleared
   const serverReviewReps = reviewCards.reduce((acc, c) => acc + c.repetitions, 0)
   const serverFloorReviewXp = serverReviewReps * GAME_CONFIG.xp.reviewComplete
   const syncedBonusXp = Math.max(extraReviewBonusXp, serverFloorReviewXp)
   totalXp = totalXp - extraReviewBonusXp + syncedBonusXp
 
-  // Also ensure server-side successful reviews count toward Good/Easy badge floor
   const effectiveGoodOrEasy = Math.max(goodOrEasyCount, successCards)
 
   const lvlInfo = getLevelInfo(totalXp)

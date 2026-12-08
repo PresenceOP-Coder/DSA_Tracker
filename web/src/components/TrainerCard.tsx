@@ -31,7 +31,7 @@ export function TrainerCard({ progress, theme, effects }: TrainerCardProps) {
   const [evoShowNewShape, setEvoShowNewShape] = useState(true)
   const [evoPulseHigh, setEvoPulseHigh] = useState(false)
 
-  // Occasional 15-28s companion reaction (Gengar squash-stretch / Alakazam aura levitate)
+  // idle bounce/aura reaction every 15-28s
   useEffect(() => {
     if (effects !== 'full' || prefersReducedMotion()) return
     let waitId = 0
@@ -57,7 +57,7 @@ export function TrainerCard({ progress, theme, effects }: TrainerCardProps) {
     }
   }, [effects, theme])
 
-  // Evolution sequence once per stage upgrade (skippable with Escape)
+  // evolution flash once when stage bumps (Esc skips)
   useEffect(() => {
     const seen = getSeenEvolutionStage(theme)
     if (seen === null) {

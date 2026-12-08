@@ -73,7 +73,7 @@ func TestAttemptAPILifecycle(t *testing.T) {
 	srv, cleanup := newTestServer(t)
 	defer cleanup()
 
-	// 1. Create attempt with URL auto-fill for title/platform.
+	// create attempt with URL auto-fill
 	body := `{
 		"url": "https://leetcode.com/problems/binary-search/",
 		"difficulty": "Easy",
@@ -99,7 +99,7 @@ func TestAttemptAPILifecycle(t *testing.T) {
 		t.Fatalf("unexpected auto-filled problem: %+v", created.Problem)
 	}
 
-	// 2. Add stuck event.
+	// add stuck event
 	stuckReq := httptest.NewRequest(http.MethodPost, "/api/attempts/1/stuck", bytes.NewBufferString(`{"at_sec":125,"note":"Infinite loop on l=mid"}`))
 	stuckRec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(stuckRec, stuckReq)
@@ -107,7 +107,7 @@ func TestAttemptAPILifecycle(t *testing.T) {
 		t.Fatalf("POST stuck status = %d, body = %s", stuckRec.Code, stuckRec.Body.String())
 	}
 
-	// 3. List attempts filtered by difficulty.
+	// filter attempts by difficulty
 	listReq := httptest.NewRequest(http.MethodGet, "/api/attempts?difficulty=Easy", nil)
 	listRec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(listRec, listReq)
@@ -125,7 +125,7 @@ func TestAttemptAPILifecycle(t *testing.T) {
 		t.Fatalf("unexpected list response: %+v", listResp)
 	}
 
-	// 4. Check review endpoints (practice-ahead via ?all=true and answer).
+	// practice-ahead review list + answer
 	dueReq := httptest.NewRequest(http.MethodGet, "/api/reviews/due?all=true", nil)
 	dueRec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(dueRec, dueReq)
@@ -147,7 +147,7 @@ func TestAttemptAPILifecycle(t *testing.T) {
 		t.Fatalf("POST /api/reviews/1/answer status = %d, body = %s", ansRec.Code, ansRec.Body.String())
 	}
 
-	// 5. Insights endpoint.
+	// insights report
 	insReq := httptest.NewRequest(http.MethodGet, "/api/insights", nil)
 	insRec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(insRec, insReq)
@@ -162,7 +162,7 @@ func TestAttemptAPILifecycle(t *testing.T) {
 		t.Fatalf("expected 1 total attempt in insights, got %+v", insResp.Summary)
 	}
 
-	// 6. AI analyze and verdict endpoints.
+	// AI analyze and verdict
 	anReq := httptest.NewRequest(http.MethodPost, "/api/attempts/1/analyze", nil)
 	anRec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(anRec, anReq)
@@ -184,7 +184,7 @@ func TestAttemptAPILifecycle(t *testing.T) {
 		t.Fatalf("POST /api/analyses/1/verdict status = %d, body = %s", verRec.Code, verRec.Body.String())
 	}
 
-	// 7. Phase 5: similarity, reports, and hint ladder endpoints.
+	// similarity, reports, and hint ladder
 	simReq := httptest.NewRequest(http.MethodPost, "/api/similar", bytes.NewBufferString(`{"click":"inclusive bounds l <= r","patterns":["Binary Search"]}`))
 	simRec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(simRec, simReq)
@@ -213,7 +213,7 @@ func TestAttemptAPILifecycle(t *testing.T) {
 		t.Fatalf("POST /api/hints status = %d, body = %s", hintRec.Code, hintRec.Body.String())
 	}
 
-	// 8. Delete attempt.
+	// delete attempt
 	delReq := httptest.NewRequest(http.MethodDelete, "/api/attempts/1", nil)
 	delRec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(delRec, delReq)

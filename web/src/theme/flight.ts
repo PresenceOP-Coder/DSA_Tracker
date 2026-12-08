@@ -8,10 +8,7 @@ function dispatchLanding() {
   window.dispatchEvent(new CustomEvent('dsa:flight-landed'))
 }
 
-/**
- * Runs the non-blocking catch/seen/fled sequence near the Save button (< 1.6s total)
- * followed by the curved orb-to-Review flight. Skippable anytime with Escape.
- */
+// plays catch animation near Save button then arcs orb to Review tab (Esc skips)
 export function launchSaveFlight(
   saveEl: HTMLElement | null,
   targetEl: HTMLElement | null,
@@ -165,7 +162,7 @@ export function launchSaveFlight(
     timers.push(window.setTimeout(cleanupAll, 650))
   }
 
-  // Catch / Seen / Fled stage (< 1.05s before flight -> < 1.55s total)
+  // catch/seen/fled animation right above Save button
   const stage = document.createElement('div')
   stage.className = 'catch-stage'
   stage.style.left = `${startX}px`
@@ -229,7 +226,7 @@ export function launchSaveFlight(
     return
   }
 
-  // Solo / Hint: Poké Ball drops in, shakes 3x (120ms each, 210ms gaps), pops with "Caught!"
+  // solo/hint: ball drops, shakes 3x, pops "Caught!"
   const ball = document.createElement('img')
   ball.src = getItemSprite(outcome === 'hint' ? 'master-ball' : 'poke-ball')
   ball.width = 28
