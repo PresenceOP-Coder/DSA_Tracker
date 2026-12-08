@@ -84,6 +84,15 @@ CREATE TABLE IF NOT EXISTS ai_usage_daily (
   PRIMARY KEY (user_id, day, kind)
 );
 
+CREATE TABLE IF NOT EXISTS user_ai_settings (
+  user_id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  api_key_enc BLOB NOT NULL,
+  masked_key TEXT NOT NULL,
+  model TEXT,
+  updated_at DATETIME NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_problems_user_id ON problems(user_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_problem_id ON attempts(problem_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_user_started ON attempts(user_id, started_at DESC);

@@ -21,9 +21,12 @@ type workerJob struct {
 	attemptID int64
 }
 
+type AnalyzerResolver func(ctx context.Context, userID string) (Analyzer, bool)
+
 // Worker runs asynchronous per-attempt AI analysis in a single background goroutine.
 type Worker struct {
 	analyzer     Analyzer
+	resolver     AnalyzerResolver
 	repo         AttemptRepository
 	analyzeLimit int
 	queue        chan workerJob
@@ -31,12 +34,13 @@ type Worker struct {
 	wg           sync.WaitGroup
 }
 
-func NewWorker(analyzer Analyzer, repo AttemptRepository, bufferSize int, analyzeDailyLimit int) *Worker {
+func NewWorker(analyzer Analyzer, repo AttemptRepository, bufferSize int, analyzeDailyLimit int, resolver AnalyzerResolver) *Worker {
 	if bufferSize <= 0 {
 		bufferSize = 64
 	}
 	w := &Worker{
 		analyzer:     analyzer,
+		resolver:     resolver,
 		repo:         repo,
 		analyzeLimit: analyzeDailyLimit,
 		queue:        make(chan workerJob, bufferSize),
@@ -50,12 +54,26 @@ func (w *Worker) loop() {
 	defer w.wg.Done()
 	for job := range w.queue {
 		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
-		if err := w.repo.ConsumeAIQuota(ctx, job.userID, "analyze", w.analyzeLimit, time.Now().UTC()); err != nil {
-			log.Printf("ai worker: skipping attempt %d: %v", job.attemptID, err)
+		activeAnalyzer := w.analyzer
+		isPersonal := false
+		if w.resolver != nil {
+			if resolved, personal := w.resolver(ctx, job.userID); resolved != nil && resolved.Enabled() {
+				activeAnalyzer = resolved
+				isPersonal = personal
+			}
+		}
+		if activeAnalyzer == nil || !activeAnalyzer.Enabled() {
 			cancel()
 			continue
 		}
-		if _, err := AnalyzeAndSave(ctx, w.analyzer, w.repo, job.userID, job.attemptID); err != nil {
+		if !isPersonal {
+			if err := w.repo.ConsumeAIQuota(ctx, job.userID, "analyze", w.analyzeLimit, time.Now().UTC()); err != nil {
+				log.Printf("ai worker: skipping attempt %d: %v", job.attemptID, err)
+				cancel()
+				continue
+			}
+		}
+		if _, err := AnalyzeAndSave(ctx, activeAnalyzer, w.repo, job.userID, job.attemptID); err != nil {
 			log.Printf("ai worker: analyze attempt %d: %v", job.attemptID, err)
 		}
 		cancel()
@@ -63,7 +81,7 @@ func (w *Worker) loop() {
 }
 
 func (w *Worker) Enqueue(userID string, attemptID int64) bool {
-	if w == nil || w.analyzer == nil || !w.analyzer.Enabled() {
+	if w == nil || ((w.analyzer == nil || !w.analyzer.Enabled()) && w.resolver == nil) {
 		return false
 	}
 	select {

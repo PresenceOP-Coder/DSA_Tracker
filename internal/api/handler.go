@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -93,6 +94,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/reports", s.protect(s.handleGenerateReport))
 	s.mux.HandleFunc("GET /api/reports/latest", s.protect(s.handleGetLatestReport))
 	s.mux.HandleFunc("POST /api/hints", s.protect(s.handleGenerateHint))
+	s.mux.HandleFunc("GET /api/settings/ai", s.protect(s.handleGetAISettings))
+	s.mux.HandleFunc("PUT /api/settings/ai", s.protect(s.handleSaveAISettings))
+	s.mux.HandleFunc("DELETE /api/settings/ai", s.protect(s.handleDeleteAISettings))
 
 	if s.staticFS != nil {
 		s.mux.HandleFunc("/", s.handleSPA)
@@ -361,6 +365,17 @@ func (s *Server) handleGetInsights(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, report)
 }
 
+func (s *Server) resolveAnalyzer(ctx context.Context, userID string) (ai.Analyzer, bool) {
+	if s.store != nil {
+		if cfg, err := s.store.GetUserAISettings(ctx, userID); err == nil {
+			if client, err := ai.NewProviderClient(cfg.Provider, cfg.APIKey, cfg.Model); err == nil && client.Enabled() {
+				return client, true
+			}
+		}
+	}
+	return s.analyzer, false
+}
+
 func (s *Server) handleAnalyzeAttempt(w http.ResponseWriter, r *http.Request) {
 	userID := auth.UserIDFromContext(r.Context())
 	id, err := parseID(r)
@@ -368,21 +383,24 @@ func (s *Server) handleAnalyzeAttempt(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid attempt id")
 		return
 	}
-	if s.analyzer == nil || !s.analyzer.Enabled() {
-		writeError(w, http.StatusServiceUnavailable, "ANTHROPIC_API_KEY is not configured on the server")
+	analyzer, isPersonal := s.resolveAnalyzer(r.Context(), userID)
+	if analyzer == nil || !analyzer.Enabled() {
+		writeError(w, http.StatusServiceUnavailable, "No AI key configured — add your API key in Settings")
 		return
 	}
 
-	if err := s.store.ConsumeAIQuota(r.Context(), userID, "analyze", s.quota.AnalyzeDailyLimit, time.Now().UTC()); err != nil {
-		if errors.Is(err, db.ErrQuotaExceeded) {
-			writeError(w, http.StatusTooManyRequests, err.Error())
+	if !isPersonal {
+		if err := s.store.ConsumeAIQuota(r.Context(), userID, "analyze", s.quota.AnalyzeDailyLimit, time.Now().UTC()); err != nil {
+			if errors.Is(err, db.ErrQuotaExceeded) {
+				writeError(w, http.StatusTooManyRequests, err.Error())
+				return
+			}
+			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
 	}
 
-	analysis, err := ai.AnalyzeAndSave(r.Context(), s.analyzer, s.store, userID, id)
+	analysis, err := ai.AnalyzeAndSave(r.Context(), analyzer, s.store, userID, id)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "attempt not found")
@@ -457,19 +475,22 @@ func (s *Server) handleSimilarSearch(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGenerateReport(w http.ResponseWriter, r *http.Request) {
 	userID := auth.UserIDFromContext(r.Context())
-	if s.analyzer == nil || !s.analyzer.Enabled() {
-		writeError(w, http.StatusServiceUnavailable, "ANTHROPIC_API_KEY is not configured on the server")
+	analyzer, isPersonal := s.resolveAnalyzer(r.Context(), userID)
+	if analyzer == nil || !analyzer.Enabled() {
+		writeError(w, http.StatusServiceUnavailable, "No AI key configured — add your API key in Settings")
 		return
 	}
-	if err := s.store.ConsumeAIQuota(r.Context(), userID, "report", s.quota.ReportDailyLimit, time.Now().UTC()); err != nil {
-		if errors.Is(err, db.ErrQuotaExceeded) {
-			writeError(w, http.StatusTooManyRequests, err.Error())
+	if !isPersonal {
+		if err := s.store.ConsumeAIQuota(r.Context(), userID, "report", s.quota.ReportDailyLimit, time.Now().UTC()); err != nil {
+			if errors.Is(err, db.ErrQuotaExceeded) {
+				writeError(w, http.StatusTooManyRequests, err.Error())
+				return
+			}
+			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
 	}
-	report, err := ai.GenerateAndSaveReport(r.Context(), s.analyzer, s.store, userID)
+	report, err := ai.GenerateAndSaveReport(r.Context(), analyzer, s.store, userID)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
@@ -493,8 +514,9 @@ func (s *Server) handleGetLatestReport(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGenerateHint(w http.ResponseWriter, r *http.Request) {
 	userID := auth.UserIDFromContext(r.Context())
-	if s.analyzer == nil || !s.analyzer.Enabled() {
-		writeError(w, http.StatusServiceUnavailable, "ANTHROPIC_API_KEY is not configured on the server")
+	analyzer, isPersonal := s.resolveAnalyzer(r.Context(), userID)
+	if analyzer == nil || !analyzer.Enabled() {
+		writeError(w, http.StatusServiceUnavailable, "No AI key configured — add your API key in Settings")
 		return
 	}
 	var req model.HintRequest
@@ -502,20 +524,90 @@ func (s *Server) handleGenerateHint(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON payload")
 		return
 	}
-	if err := s.store.ConsumeAIQuota(r.Context(), userID, "hint", s.quota.HintDailyLimit, time.Now().UTC()); err != nil {
-		if errors.Is(err, db.ErrQuotaExceeded) {
-			writeError(w, http.StatusTooManyRequests, err.Error())
+	if !isPersonal {
+		if err := s.store.ConsumeAIQuota(r.Context(), userID, "hint", s.quota.HintDailyLimit, time.Now().UTC()); err != nil {
+			if errors.Is(err, db.ErrQuotaExceeded) {
+				writeError(w, http.StatusTooManyRequests, err.Error())
+				return
+			}
+			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
 	}
-	hint, err := s.analyzer.GenerateHint(r.Context(), req)
+	hint, err := analyzer.GenerateHint(r.Context(), req)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, hint)
+}
+
+func (s *Server) aiSettingsResponse(ctx context.Context, userID string) map[string]any {
+	if cfg, err := s.store.GetUserAISettings(ctx, userID); err == nil {
+		modelName := cfg.Model
+		if modelName == "" {
+			modelName = ai.DefaultModelForProvider(cfg.Provider)
+		}
+		return map[string]any{
+			"configured": true,
+			"source":     "user",
+			"provider":   cfg.Provider,
+			"model":      modelName,
+			"masked_key": cfg.MaskedKey,
+		}
+	}
+	if s.analyzer != nil && s.analyzer.Enabled() {
+		return map[string]any{
+			"configured": true,
+			"source":     "server",
+			"provider":   "anthropic",
+			"model":      s.analyzer.ModelName(),
+			"masked_key": "server-env",
+		}
+	}
+	return map[string]any{
+		"configured": false,
+		"source":     "none",
+		"provider":   "anthropic",
+		"model":      "",
+		"masked_key": "",
+	}
+}
+
+func (s *Server) handleGetAISettings(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
+	writeJSON(w, http.StatusOK, s.aiSettingsResponse(r.Context(), userID))
+}
+
+func (s *Server) handleSaveAISettings(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
+	var in struct {
+		Provider string `json:"provider"`
+		APIKey   string `json:"api_key"`
+		Model    string `json:"model"`
+	}
+	if err := decodeJSON(w, r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	if _, err := s.store.SaveUserAISettings(r.Context(), userID, in.Provider, in.APIKey, in.Model); err != nil {
+		if errors.Is(err, db.ErrValidation) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.aiSettingsResponse(r.Context(), userID))
+}
+
+func (s *Server) handleDeleteAISettings(w http.ResponseWriter, r *http.Request) {
+	userID := auth.UserIDFromContext(r.Context())
+	if err := s.store.DeleteUserAISettings(r.Context(), userID); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.aiSettingsResponse(r.Context(), userID))
 }
 
 func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {

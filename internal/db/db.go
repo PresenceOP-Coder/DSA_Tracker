@@ -144,5 +144,15 @@ func ensureSQLiteMigrations(conn *sql.DB) error {
 	)`); err != nil {
 		return err
 	}
+	if _, err := conn.Exec(`CREATE TABLE IF NOT EXISTS user_ai_settings (
+		user_id TEXT PRIMARY KEY,
+		provider TEXT NOT NULL,
+		api_key_enc BLOB NOT NULL,
+		masked_key TEXT NOT NULL,
+		model TEXT,
+		updated_at DATETIME NOT NULL
+	)`); err != nil {
+		return err
+	}
 	return nil
 }

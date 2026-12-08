@@ -319,3 +319,41 @@ func TestAIQuotaEnforcement429(t *testing.T) {
 		t.Fatalf("expected 429 on second hint, got %d, body = %s", rec2.Code, rec2.Body.String())
 	}
 }
+
+func TestBYOKSettingsEndpoints(t *testing.T) {
+	conn, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer conn.Close()
+	srv := NewServerFull(db.NewStore(conn), nil, nil, nil, nil)
+
+	// Initially unconfigured.
+	getReq := httptest.NewRequest(http.MethodGet, "/api/settings/ai", nil)
+	getRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(getRec, getReq)
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/settings/ai status = %d", getRec.Code)
+	}
+
+	// Save personal OpenAI key.
+	putReq := httptest.NewRequest(http.MethodPut, "/api/settings/ai", bytes.NewBufferString(`{"provider":"openai","api_key":"sk-test-1234567890","model":"gpt-4o-mini"}`))
+	putRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(putRec, putReq)
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("PUT /api/settings/ai status = %d, body = %s", putRec.Code, putRec.Body.String())
+	}
+	var saved map[string]any
+	_ = json.NewDecoder(putRec.Body).Decode(&saved)
+	if saved["configured"] != true || saved["source"] != "user" || saved["provider"] != "openai" {
+		t.Fatalf("unexpected saved settings: %+v", saved)
+	}
+
+	// Delete personal key.
+	delReq := httptest.NewRequest(http.MethodDelete, "/api/settings/ai", nil)
+	delRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(delRec, delReq)
+	if delRec.Code != http.StatusOK {
+		t.Fatalf("DELETE /api/settings/ai status = %d", delRec.Code)
+	}
+}

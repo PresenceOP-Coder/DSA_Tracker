@@ -85,17 +85,26 @@ func main() {
 	defer stop()
 
 	quotaCfg := db.DefaultAIQuotaFromEnv()
-	var worker *ai.Worker
+	resolver := func(rCtx context.Context, userID string) (ai.Analyzer, bool) {
+		if cfg, err := store.GetUserAISettings(rCtx, userID); err == nil {
+			if client, err := ai.NewProviderClient(cfg.Provider, cfg.APIKey, cfg.Model); err == nil && client.Enabled() {
+				return client, true
+			}
+		}
+		return analyzer, false
+	}
+
+	worker := ai.NewWorker(analyzer, store, 64, quotaCfg.AnalyzeDailyLimit, resolver)
+	defer worker.Close()
+
 	if analyzer.Enabled() {
-		worker = ai.NewWorker(analyzer, store, 64, quotaCfg.AnalyzeDailyLimit)
-		defer worker.Close()
 		if !verifier.Enabled() || os.Getenv("DSA_AI_WEEKLY_ENABLED") == "true" {
 			ai.StartWeeklyScheduler(ctx, analyzer, store)
 		}
-		log.Printf("AI enabled (model: %s, daily limits analyze=%d hint=%d report=%d)",
+		log.Printf("Server AI enabled (model: %s, daily limits analyze=%d hint=%d report=%d)",
 			analyzer.ModelName(), quotaCfg.AnalyzeDailyLimit, quotaCfg.HintDailyLimit, quotaCfg.ReportDailyLimit)
 	} else {
-		log.Printf("AI analysis disabled (set ANTHROPIC_API_KEY to enable)")
+		log.Printf("Server AI key not set (users can add their own API key in Settings)")
 	}
 
 	if verifier.Enabled() {

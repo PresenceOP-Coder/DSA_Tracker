@@ -32,16 +32,13 @@ func HintLevelLabel(level int) (string, error) {
 	}
 }
 
-func (c *ClaudeClient) GenerateHint(ctx context.Context, req model.HintRequest) (*model.HintResponse, error) {
-	if !c.Enabled() {
-		return nil, ErrNotConfigured
-	}
+func buildHintPrompts(req model.HintRequest) (string, string, string, error) {
 	label, err := HintLevelLabel(req.Level)
 	if err != nil {
-		return nil, err
+		return "", "", "", err
 	}
 	if strings.TrimSpace(req.Title) == "" && strings.TrimSpace(req.URL) == "" {
-		return nil, errors.New("problem title or URL is required for a hint")
+		return "", "", "", errors.New("problem title or URL is required for a hint")
 	}
 
 	system := `You provide progressive DSA hints without EVER giving away the solution or writing code.
@@ -72,13 +69,24 @@ Never output code blocks.`
 		}
 	}
 	fmt.Fprintf(&user, "Provide ONLY Hint Level %d (%s).", req.Level, label)
+	return label, system, user.String(), nil
+}
+
+func (c *ClaudeClient) GenerateHint(ctx context.Context, req model.HintRequest) (*model.HintResponse, error) {
+	if !c.Enabled() {
+		return nil, ErrNotConfigured
+	}
+	label, system, userPrompt, err := buildHintPrompts(req)
+	if err != nil {
+		return nil, err
+	}
 
 	payload := map[string]any{
 		"model":      c.model,
 		"max_tokens": 220,
 		"system":     system,
 		"messages": []map[string]string{
-			{"role": "user", "content": user.String()},
+			{"role": "user", "content": userPrompt},
 		},
 	}
 
