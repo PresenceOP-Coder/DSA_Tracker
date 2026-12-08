@@ -4,7 +4,9 @@ import {
   Edit3,
   ExternalLink,
   Flag,
+  Grid,
   History,
+  List,
   Search,
   Sparkles,
   Trash2,
@@ -25,7 +27,12 @@ import { OutcomeBadge } from '../components/OutcomeBadge'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
 import type { EffectsLevel } from '../theme/effects'
-import type { EvolutionStage } from '../theme/gameConfig'
+import {
+  findRedemptionProblemIds,
+  isFailedOutcome,
+  type EvolutionStage,
+} from '../theme/gameConfig'
+import { getPokedexArtwork, getProblemDex } from '../theme/pokemonAssets'
 import {
   DIFFICULTIES,
   MISTAKE_TAXONOMY,
@@ -42,6 +49,7 @@ interface HistoryPageProps {
   theme: Theme
   effects?: EffectsLevel
   stage?: EvolutionStage
+  redemptionProblemIds?: Set<number>
   flavorText: boolean
   onDeleted: () => void
 }
@@ -51,11 +59,13 @@ export function HistoryPage({
   theme,
   effects = 'full',
   stage = 3,
+  redemptionProblemIds,
   flavorText,
   onDeleted,
 }: HistoryPageProps) {
   const copy = getThemedCopy(theme)
   const [attempts, setAttempts] = useState<Attempt[]>([])
+  const [viewMode, setViewMode] = useState<'list' | 'pokedex'>('list')
   const [patterns, setPatterns] = useState<string[]>([])
   const [filters, setFilters] = useState<AttemptFilters>({})
   const [searchInput, setSearchInput] = useState('')
@@ -208,6 +218,26 @@ export function HistoryPage({
           <h1 className="page-title">{flavorText ? 'Pokédex' : 'Attempt history'}</h1>
           <p className="page-subtitle">{copy.historySubtitle}</p>
         </div>
+        <div className="view-toggle" role="group" aria-label="History view mode">
+          <button
+            type="button"
+            className={`btn btn-sm ${viewMode === 'list' ? 'btn-primary' : 'btn-ghost'}`}
+            aria-pressed={viewMode === 'list'}
+            onClick={() => setViewMode('list')}
+          >
+            <List size={14} />
+            List
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${viewMode === 'pokedex' ? 'btn-primary' : 'btn-ghost'}`}
+            aria-pressed={viewMode === 'pokedex'}
+            onClick={() => setViewMode('pokedex')}
+          >
+            <Grid size={14} />
+            Pokédex
+          </button>
+        </div>
       </div>
 
       <section className="filter-bar" aria-label="Filter attempts">
@@ -306,6 +336,100 @@ export function HistoryPage({
               <p style={{ margin: 0 }}>
                 {hasFilters ? copy.historyFilteredEmpty : copy.historyEmpty}
               </p>
+            </div>
+          ) : viewMode === 'pokedex' ? (
+            <div className="pokedex-grid">
+              {(() => {
+                const redeemed = redemptionProblemIds ?? findRedemptionProblemIds(attempts)
+                const byProblem = new Map<
+                  number,
+                  {
+                    latest: Attempt
+                    hasCaught: boolean
+                    hasSeen: boolean
+                    patterns: string[]
+                  }
+                >()
+                for (const a of attempts) {
+                  const prev = byProblem.get(a.problem_id)
+                  const caught = a.outcome === 'solo' || a.outcome === 'hint'
+                  const seen = a.outcome === 'saw_solution'
+                  if (!prev) {
+                    byProblem.set(a.problem_id, {
+                      latest: a,
+                      hasCaught: caught,
+                      hasSeen: seen,
+                      patterns: [...a.patterns],
+                    })
+                  } else {
+                    prev.hasCaught = prev.hasCaught || caught
+                    prev.hasSeen = prev.hasSeen || seen
+                    for (const pat of a.patterns) {
+                      if (!prev.patterns.includes(pat)) prev.patterns.push(pat)
+                    }
+                  }
+                }
+                return Array.from(byProblem.values()).map((entry) => {
+                  const a = entry.latest
+                  const { dex, code } = getProblemDex(a.problem_id)
+                  const isShiny = redeemed.has(a.problem_id)
+                  const statusClass = entry.hasCaught
+                    ? 'pokedex-caught'
+                    : entry.hasSeen || !isFailedOutcome(a.outcome)
+                      ? 'pokedex-seen'
+                      : 'pokedex-fled'
+                  const statusLabel = isShiny
+                    ? 'Shiny!'
+                    : entry.hasCaught
+                      ? 'Caught'
+                      : entry.hasSeen
+                        ? 'Seen'
+                        : 'Fled'
+                  const artUrl = getPokedexArtwork(dex, isShiny)
+                  return (
+                    <button
+                      key={a.problem_id}
+                      type="button"
+                      className={`pokedex-card ${statusClass} ${isShiny ? 'is-shiny' : ''} ${
+                        selected?.id === a.id ? 'selected' : ''
+                      }`}
+                      onClick={() => openDetail(a)}
+                    >
+                      <div className="pokedex-card-top">
+                        <span className="pokedex-dex-code">{code}</span>
+                        <span className={`pokedex-status-tag ${statusClass}`}>
+                          {statusLabel}
+                        </span>
+                      </div>
+                      <div className="pokedex-art-wrap">
+                        <img
+                          src={artUrl}
+                          width={88}
+                          height={88}
+                          loading="lazy"
+                          alt={
+                            statusClass === 'pokedex-fled'
+                              ? `Unregistered silhouette ${code} for ${a.problem.title}`
+                              : `${code} artwork for ${a.problem.title}`
+                          }
+                          className={`pokedex-art ${statusClass === 'pokedex-fled' ? 'is-silhouette' : ''}`}
+                        />
+                      </div>
+                      <h2 className="pokedex-title">{a.problem.title}</h2>
+                      {entry.patterns.length > 0 && (
+                        <div className="pokedex-chips">
+                          {entry.patterns.slice(0, 3).map((pat) => (
+                            <PatternTypeChip key={pat} pattern={pat} size="sm" />
+                          ))}
+                        </div>
+                      )}
+                      <p className="pokedex-entry-text" title={a.click}>
+                        {a.click}
+                      </p>
+                    </button>
+                  )
+                })
+              })()}
             </div>
           ) : (
             attempts.map((a) => (
@@ -629,6 +753,7 @@ export function HistoryPage({
 
                 <AnalysisPanel
                   attempt={selected}
+                  effects={effects}
                   onUpdated={() => {
                     onDeleted()
                   }}

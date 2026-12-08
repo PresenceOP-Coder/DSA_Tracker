@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronUp, HelpCircle } from 'lucide-react'
 import { getAISettings, requestHint } from '../api'
+import { BattleDialogue } from './BattleDialogue'
 import type { Theme } from '../theme/copy'
 import type { EffectsLevel } from '../theme/effects'
 import type { HintResponse } from '../types'
@@ -169,17 +170,14 @@ export function HintLadder({
           {err && <div className="banner banner-error">{err}</div>}
           {hints.length > 0 && (
             <div className="hint-steps">
-              {hints.map((h) => (
-                <div
-                  key={h.level}
-                  className={`hint-step ${effects !== 'off' ? 'hint-step-materialize' : ''}`}
-                >
-                  <span className="hint-level-tag">
-                    L{h.level} · {h.label}
-                  </span>
-                  <p>{h.hint}</p>
-                </div>
-              ))}
+              <BattleDialogue
+                effects={effects}
+                messages={hints.map((h) => ({
+                  speaker: 'Rotom Coach',
+                  label: `L${h.level} · ${h.label}`,
+                  text: h.hint,
+                }))}
+              />
             </div>
           )}
         </div>

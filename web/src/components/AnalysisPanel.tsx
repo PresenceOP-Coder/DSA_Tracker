@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Bot, Check, Edit3, RefreshCw, Sparkles } from 'lucide-react'
 import { analyzeAttempt, getAISettings, submitAnalysisVerdict } from '../api'
+import type { EffectsLevel } from '../theme/effects'
 import { GAME_CONFIG } from '../theme/gameConfig'
 import { emitXpGain } from '../theme/trainerState'
+import { BattleDialogue, type DialoguePart } from './BattleDialogue'
+import { HPBar } from './HPBar'
 import { MistakeTypeChip } from './TypeChip'
 import {
   BUG_CLASSES,
@@ -13,10 +16,11 @@ import {
 
 interface AnalysisPanelProps {
   attempt: Attempt
+  effects?: EffectsLevel
   onUpdated: () => void
 }
 
-export function AnalysisPanel({ attempt, onUpdated }: AnalysisPanelProps) {
+export function AnalysisPanel({ attempt, effects = 'full', onUpdated }: AnalysisPanelProps) {
   const [aiEnabled, setAiEnabled] = useState<boolean | null>(null)
   const [analyzing, setAnalyzing] = useState(false)
   const [savingVerdict, setSavingVerdict] = useState(false)
@@ -140,22 +144,43 @@ export function AnalysisPanel({ attempt, onUpdated }: AnalysisPanelProps) {
 
       {latest && (
         <div className="ai-body">
-          {/* Click Critic */}
-          <div
-            className={`critic-box ${latest.result.click_quality.specific ? 'critic-good' : 'critic-vague'}`}
-          >
-            <div className="critic-top">
-              <span className="detail-section-label">
-                <Sparkles size={12} /> Click critic
-              </span>
-              <span
-                className={`meta-tag ${latest.result.click_quality.specific ? 'diff-easy' : 'diff-medium'}`}
-              >
-                {latest.result.click_quality.specific ? 'Specific' : 'Needs detail'}
-              </span>
-            </div>
-            <p className="critic-feedback">{latest.result.click_quality.feedback}</p>
+          {/* Click Critic + Coach Dialogue */}
+          <div className="critic-top">
+            <span className="detail-section-label">
+              <Sparkles size={12} /> Click critic
+            </span>
+            <span
+              className={`meta-tag ${latest.result.click_quality.specific ? 'diff-easy' : 'diff-medium'}`}
+            >
+              {latest.result.click_quality.specific ? 'Specific' : 'Needs detail'}
+            </span>
           </div>
+
+          <BattleDialogue
+            effects={effects}
+            messages={((): DialoguePart[] => {
+              const parts: DialoguePart[] = [
+                {
+                  speaker: 'Rotom Coach',
+                  label: 'Click Critic',
+                  text: latest.result.click_quality.feedback,
+                },
+                {
+                  speaker: 'Rotom Coach',
+                  label: 'Root Cause',
+                  text: latest.result.root_cause,
+                },
+              ]
+              if (latest.result.failing_input) {
+                parts.push({
+                  speaker: 'Rotom Coach',
+                  label: 'Failing Input',
+                  text: latest.result.failing_input,
+                })
+              }
+              return parts
+            })()}
+          />
 
           <div className="ai-facts">
             <div>
@@ -166,23 +191,15 @@ export function AnalysisPanel({ attempt, onUpdated }: AnalysisPanelProps) {
               <span className="detail-section-label">Bug class</span>
               <span className="chip chip-sm">{latest.result.bug_class}</span>
             </div>
-            <div>
+            <div style={{ minWidth: 140 }}>
               <span className="detail-section-label">Confidence</span>
-              <span className="td-mono">{Math.round(latest.result.confidence * 100)}%</span>
+              <HPBar
+                value={Math.round(latest.result.confidence * 100)}
+                effects={effects}
+                size="sm"
+              />
             </div>
           </div>
-
-          <div className="detail-section">
-            <span className="detail-section-label">Root cause</span>
-            <p className="detail-text">{latest.result.root_cause}</p>
-          </div>
-
-          {latest.result.failing_input && (
-            <div className="detail-section">
-              <span className="detail-section-label">Suggested failing input</span>
-              <pre className="failing-input-pre">{latest.result.failing_input}</pre>
-            </div>
-          )}
 
           {/* User verdict / override */}
           {latest.user_verdict && !overriding ? (

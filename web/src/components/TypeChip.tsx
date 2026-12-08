@@ -1,4 +1,5 @@
 import { X } from 'lucide-react'
+import { getTypeIcon } from '../theme/pokemonAssets'
 
 export type PokemonType =
   | 'normal'
@@ -216,7 +217,15 @@ export function TypeChip({
       aria-label={`${label} (${palette.label} type)`}
     >
       <TypeGlyph type={type} />
-      {showTypeTag && <span className="type-chip-kind">{palette.label}</span>}
+      {showTypeTag ? (
+        <img
+          src={getTypeIcon(type)}
+          width={55}
+          height={12}
+          alt={palette.label}
+          className="type-banner-icon"
+        />
+      ) : null}
       <span className="type-chip-label">{label}</span>
       {onRemove && (
         <button

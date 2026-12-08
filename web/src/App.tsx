@@ -402,6 +402,7 @@ export function App() {
             theme={theme}
             effects={effects}
             stage={trainerProgress.stage}
+            weeklyReviewsCount={trainerProgress.weeklyReviewsCount}
             flavorText={flavorText}
             onReviewed={bumpRefresh}
             onResolveBlind={handleResolveBlind}
@@ -424,6 +425,7 @@ export function App() {
             theme={theme}
             effects={effects}
             stage={trainerProgress.stage}
+            redemptionProblemIds={trainerProgress.redemptionProblemIds}
             flavorText={flavorText}
             onDeleted={bumpRefresh}
           />

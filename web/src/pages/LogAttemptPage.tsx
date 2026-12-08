@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, History, Link2, Plus, Sparkles, Zap } from 'lucide-react'
 import { createAttempt, findSimilarAttempts, listPatterns, parseMetaURL } from '../api'
+import { BattleOutcomeMenu } from '../components/BattleOutcomeMenu'
 import { HintLadder } from '../components/HintLadder'
-import { OutcomeIcon } from '../components/OutcomeBadge'
 import { TimerBar } from '../components/TimerBar'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
-import { getThemedCopy, OUTCOME_COPY, type Theme } from '../theme/copy'
+import { getThemedCopy, type Theme } from '../theme/copy'
 import type { EffectsLevel } from '../theme/effects'
 import { launchSaveFlight } from '../theme/flight'
 import { computeAttemptXpDelta, isFailedOutcome } from '../theme/gameConfig'
@@ -13,7 +13,6 @@ import { emitXpGain } from '../theme/trainerState'
 import {
   DIFFICULTIES,
   MISTAKE_TAXONOMY,
-  OUTCOMES,
   type Attempt,
   type HintResponse,
   type Outcome,
@@ -515,21 +514,11 @@ export function LogAttemptPage({
               <label className="label">
                 Outcome <span className="req">*</span>
               </label>
-              <div className="pill-group">
-                {OUTCOMES.map((o) => (
-                  <button
-                    key={o.value}
-                    type="button"
-                    className={`pill pill-outcome ${draft.outcome === o.value ? `pill-selected outcome-${o.value}` : ''}`}
-                    onClick={() => setDraft((p) => ({ ...p, outcome: o.value }))}
-                    title={o.label}
-                    aria-label={o.label}
-                  >
-                    <OutcomeIcon outcome={o.value} size={14} />
-                    <span>{flavorText ? OUTCOME_COPY[o.value].flavor : o.label}</span>
-                  </button>
-                ))}
-              </div>
+              <BattleOutcomeMenu
+                value={draft.outcome}
+                onChange={(outcome) => setDraft((p) => ({ ...p, outcome }))}
+                flavorText={flavorText}
+              />
             </div>
 
             {!draft.quickMode && (

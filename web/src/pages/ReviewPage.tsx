@@ -9,9 +9,11 @@ import {
 } from 'lucide-react'
 import { answerReview, getDueReviews } from '../api'
 import { CodeDiff } from '../components/CodeDiff'
+import { HPBar } from '../components/HPBar'
 import { EmptyStateMascot, ThemeSpinner } from '../components/Mascots'
 import { OutcomeBadge } from '../components/OutcomeBadge'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
+import { WeeklyCatchRing } from '../components/WeeklyCatchRing'
 import { getThemedCopy, type Theme } from '../theme/copy'
 import { prefersReducedMotion, type EffectsLevel } from '../theme/effects'
 import type { EvolutionStage } from '../theme/gameConfig'
@@ -30,9 +32,14 @@ interface ReviewPageProps {
   theme: Theme
   effects: EffectsLevel
   stage?: EvolutionStage
+  weeklyReviewsCount?: number
   flavorText: boolean
   onReviewed: () => void
   onResolveBlind: (problem: ProblemPrefill) => void
+}
+
+function easeToPct(ease: number): number {
+  return Math.max(0, Math.min(100, Math.round(((ease - 1.3) / 1.5) * 100)))
 }
 
 export function ReviewPage({
@@ -40,6 +47,7 @@ export function ReviewPage({
   theme,
   effects,
   stage = 3,
+  weeklyReviewsCount = 0,
   flavorText,
   onReviewed,
   onResolveBlind,
@@ -166,6 +174,7 @@ export function ReviewPage({
         </div>
 
         <div className="review-header-stats">
+          <WeeklyCatchRing completedCount={weeklyReviewsCount} />
           {data && (
             <span className="review-counter">
               {practiceAhead
@@ -253,7 +262,14 @@ export function ReviewPage({
 
                 <div className="review-card-stats">
                   <span>Reps: {currentCard.repetitions}</span>
-                  <span>Ease: {currentCard.ease.toFixed(2)}</span>
+                  <div className="review-ease-hp">
+                    <HPBar
+                      value={easeToPct(currentCard.ease)}
+                      label={`Ease ${currentCard.ease.toFixed(2)}`}
+                      effects={effects}
+                      size="sm"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -343,7 +359,14 @@ export function ReviewPage({
 
                 <div className="review-card-stats">
                   <span>Reps: {currentCard.repetitions}</span>
-                  <span>Ease: {currentCard.ease.toFixed(2)}</span>
+                  <div className="review-ease-hp">
+                    <HPBar
+                      value={easeToPct(currentCard.ease)}
+                      label={`Ease ${currentCard.ease.toFixed(2)}`}
+                      effects={effects}
+                      size="sm"
+                    />
+                  </div>
                 </div>
               </div>
 

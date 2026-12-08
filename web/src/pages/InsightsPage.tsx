@@ -12,12 +12,20 @@ import {
 } from 'lucide-react'
 import { generateReport, getAISettings, getInsights, getLatestReport } from '../api'
 import { EmptyStateMascot } from '../components/Mascots'
+import { BattleDialogue, type DialoguePart } from '../components/BattleDialogue'
+import { HPBar } from '../components/HPBar'
 import { OutcomeBadge } from '../components/OutcomeBadge'
 import { TrainerCard } from '../components/TrainerCard'
 import { MistakeTypeChip, PatternTypeChip } from '../components/TypeChip'
 import { getThemedCopy, type Theme } from '../theme/copy'
 import { prefersReducedMotion, type EffectsLevel } from '../theme/effects'
 import type { ComputedTrainerProgress } from '../theme/gameConfig'
+import {
+  getAnimatedSprite,
+  getCoreArtwork,
+  getPatternAnimatedDex,
+  getPokedexArtwork,
+} from '../theme/pokemonAssets'
 import { formatDuration, type AggregateReport, type InsightsReport } from '../types'
 
 interface InsightsPageProps {
@@ -235,7 +243,26 @@ export function InsightsPage({
               </p>
             ) : (
               <div className="ai-report-body">
-                <p className="ai-report-summary">{aiReport.result.summary}</p>
+                <BattleDialogue
+                  effects={effects}
+                  messages={((): DialoguePart[] => {
+                    const parts: DialoguePart[] = [
+                      {
+                        speaker: 'Rotom Coach',
+                        label: 'Weekly Summary',
+                        text: aiReport.result.summary,
+                      },
+                    ]
+                    for (const wp of aiReport.result.weak_patterns.slice(0, 3)) {
+                      parts.push({
+                        speaker: 'Rotom Coach',
+                        label: `Focus · ${wp.pattern}`,
+                        text: wp.diagnosis,
+                      })
+                    }
+                    return parts
+                  })()}
+                />
 
                 {aiReport.result.practice_recommendations.length > 0 && (
                   <div className="practice-block">
@@ -450,6 +477,72 @@ export function InsightsPage({
             </section>
           </div>
 
+          {/* Party Bar (Strongest 6 patterns + Needs training) */}
+          {report.patterns.length > 0 && (() => {
+            const sortedStrongest = [...report.patterns].sort(
+              (a, b) => b.solo_rate - a.solo_rate || b.total - a.total
+            )
+            const partySix = sortedStrongest.slice(0, 6)
+            const needsTraining = [...report.patterns]
+              .filter((p) => p.solo_rate < 0.5)
+              .sort((a, b) => a.solo_rate - b.solo_rate)
+              .slice(0, 4)
+
+            return (
+              <section className="insight-panel" aria-label="Pattern party">
+                <div className="panel-head">
+                  <Target size={16} />
+                  <h2>Pattern party (strongest 6)</h2>
+                </div>
+                <div className="party-grid">
+                  {partySix.map((pat) => {
+                    const dex = getPatternAnimatedDex(pat.pattern)
+                    const spriteUrl =
+                      effects === 'off'
+                        ? dex <= 150
+                          ? getPokedexArtwork(dex)
+                          : getCoreArtwork(dex)
+                        : getAnimatedSprite(dex)
+                    const soloPct = Math.round(pat.solo_rate * 100)
+                    return (
+                      <div key={pat.pattern} className="party-slot">
+                        <img
+                          src={spriteUrl}
+                          width={44}
+                          height={44}
+                          loading="lazy"
+                          alt={`${pat.pattern} companion sprite`}
+                          className={`${effects === 'off' ? '' : 'pixel-sprite'} party-sprite`}
+                        />
+                        <div className="party-slot-info">
+                          <span className="party-slot-name" title={pat.pattern}>
+                            {pat.pattern}
+                          </span>
+                          <HPBar value={soloPct} effects={effects} size="sm" />
+                          <span className="muted-sm">{pat.total} attempts</span>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+
+                {needsTraining.length > 0 && (
+                  <div className="needs-training-row">
+                    <span className="detail-section-label">Needs training</span>
+                    <div className="detail-chips">
+                      {needsTraining.map((nt) => (
+                        <span key={nt.pattern} className="training-chip">
+                          <PatternTypeChip pattern={nt.pattern} size="sm" />
+                          <span className="td-mono">{pct(nt.solo_rate)}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            )
+          })()}
+
           {/* Weak Patterns Table */}
           <section className="insight-panel">
             <div className="panel-head">
@@ -466,7 +559,7 @@ export function InsightsPage({
                     <tr>
                       <th>Pattern</th>
                       <th>Attempts</th>
-                      <th>Solo rate</th>
+                      <th>Solo HP</th>
                       <th>Outcome mix</th>
                       <th>Avg time</th>
                       <th>Review fail rate</th>
@@ -479,7 +572,9 @@ export function InsightsPage({
                           <PatternTypeChip pattern={p.pattern} size="sm" />
                         </td>
                         <td className="td-mono">{p.total}</td>
-                        <td className="td-mono">{pct(p.solo_rate)}</td>
+                        <td style={{ minWidth: 150 }}>
+                          <HPBar value={Math.round(p.solo_rate * 100)} effects={effects} size="sm" />
+                        </td>
                         <td>
                           <div className="mini-split-bar" title="Solo / Hint / Solution / Gave up">
                             <span

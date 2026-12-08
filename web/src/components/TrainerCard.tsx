@@ -3,6 +3,7 @@ import type { Theme } from '../theme/copy'
 import type { EffectsLevel } from '../theme/effects'
 import { GAME_CONFIG, type ComputedTrainerProgress } from '../theme/gameConfig'
 import { getItemSprite, getMascotStageAssets } from '../theme/pokemonAssets'
+import { WeeklyCatchRing } from './WeeklyCatchRing'
 
 interface TrainerCardProps {
   progress: ComputedTrainerProgress
@@ -38,9 +39,12 @@ export function TrainerCard({ progress, theme }: TrainerCardProps) {
                 Trainer <span className="trainer-lv-pill">Lv. {progress.level}</span>
               </h2>
             </div>
-            <div className="trainer-mastery-box">
-              <span className="trainer-mastery-num">{progress.masteryScore}</span>
-              <span className="trainer-mastery-label">Mastery / 100</span>
+            <div className="trainer-mastery-row">
+              <WeeklyCatchRing completedCount={progress.weeklyReviewsCount} />
+              <div className="trainer-mastery-box">
+                <span className="trainer-mastery-num">{progress.masteryScore}</span>
+                <span className="trainer-mastery-label">Mastery / 100</span>
+              </div>
             </div>
           </div>
 
