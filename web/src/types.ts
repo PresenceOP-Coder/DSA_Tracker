@@ -312,6 +312,14 @@ export interface HealthStatus {
   status: string
   ai_enabled: boolean
   ai_model?: string
+  auth_enabled?: boolean
+}
+
+export interface AppConfig {
+  auth_enabled: boolean
+  supabase_url: string
+  supabase_anon_key: string
+  ai_enabled: boolean
 }
 
 export interface SimilarAttempt {

@@ -1,6 +1,7 @@
 import type {
   AIAnalysis,
   AggregateReport,
+  AppConfig,
   Attempt,
   AttemptFilters,
   CreateAttemptPayload,
@@ -18,13 +19,28 @@ import type {
   VerdictPayload,
 } from './types'
 
+let tokenProvider: (() => Promise<string | null>) | null = null
+
+export function setAuthTokenProvider(provider: (() => Promise<string | null>) | null) {
+  tokenProvider = provider
+}
+
 async function request<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  }
+
+  if (tokenProvider) {
+    const token = await tokenProvider()
+    if (token) {
+      headers.Authorization = `Bearer ${token}`
+    }
+  }
+
   const res = await fetch(input, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
     ...init,
+    headers,
   })
   if (!res.ok) {
     let msg = `Request failed (${res.status})`
@@ -106,6 +122,10 @@ export async function getInsights(): Promise<InsightsReport> {
 
 export async function getHealth(): Promise<HealthStatus> {
   return request<HealthStatus>('/api/health')
+}
+
+export async function getAppConfig(): Promise<AppConfig> {
+  return request<AppConfig>('/api/config')
 }
 
 export async function analyzeAttempt(id: number): Promise<AIAnalysis> {

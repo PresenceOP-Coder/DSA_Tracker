@@ -1,29 +1,79 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BarChart3, BookOpen, History, Layers, PenLine } from 'lucide-react'
-import { getDueReviews, listAttempts } from './api'
+import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
+import { BarChart3, BookOpen, History, Layers, LogOut, PenLine } from 'lucide-react'
+import { getAppConfig, getDueReviews, listAttempts, setAuthTokenProvider } from './api'
+import { AuthGate } from './components/AuthGate'
 import { HistoryPage } from './pages/HistoryPage'
 import { InsightsPage } from './pages/InsightsPage'
 import { LogAttemptPage } from './pages/LogAttemptPage'
 import { ReviewPage } from './pages/ReviewPage'
-import type { ProblemPrefill } from './types'
+import type { AppConfig, ProblemPrefill } from './types'
 
 type Tab = 'log' | 'review' | 'insights' | 'history'
 
 export function App() {
+  const [config, setConfig] = useState<AppConfig | null>(null)
+  const [supabase, setSupabase] = useState<SupabaseClient | null>(null)
+  const [session, setSession] = useState<Session | null>(null)
+  const [authReady, setAuthReady] = useState(false)
+
   const [tab, setTab] = useState<Tab>('log')
   const [attemptCount, setAttemptCount] = useState<number>(0)
   const [dueCount, setDueCount] = useState<number>(0)
   const [refreshToken, setRefreshToken] = useState(0)
   const [prefill, setPrefill] = useState<ProblemPrefill | null>(null)
 
+  useEffect(() => {
+    let active = true
+    let unsub: (() => void) | null = null
+
+    getAppConfig()
+      .then(async (cfg) => {
+        if (!active) return
+        setConfig(cfg)
+        if (cfg.auth_enabled && cfg.supabase_url && cfg.supabase_anon_key) {
+          const client = createClient(cfg.supabase_url, cfg.supabase_anon_key)
+          setSupabase(client)
+          setAuthTokenProvider(async () => {
+            const { data } = await client.auth.getSession()
+            return data.session?.access_token ?? null
+          })
+          const { data } = await client.auth.getSession()
+          if (!active) return
+          setSession(data.session)
+          const { data: sub } = client.auth.onAuthStateChange((_ev, nextSession) => {
+            setSession(nextSession)
+            setRefreshToken((n) => n + 1)
+          })
+          unsub = () => sub.subscription.unsubscribe()
+        } else {
+          setAuthTokenProvider(null)
+        }
+      })
+      .catch(() => {
+        if (active) setConfig({ auth_enabled: false, supabase_url: '', supabase_anon_key: '', ai_enabled: false })
+      })
+      .finally(() => {
+        if (active) setAuthReady(true)
+      })
+
+    return () => {
+      active = false
+      unsub?.()
+    }
+  }, [])
+
+  const canLoadData = authReady && (!config?.auth_enabled || Boolean(session))
+
   const refreshCounts = useCallback(() => {
+    if (!canLoadData) return
     listAttempts()
       .then((list) => setAttemptCount(list.length))
       .catch(() => {})
     getDueReviews(false)
       .then((res) => setDueCount(res.due_count))
       .catch(() => {})
-  }, [])
+  }, [canLoadData])
 
   useEffect(() => {
     refreshCounts()
@@ -41,6 +91,18 @@ export function App() {
   const clearPrefill = useCallback(() => {
     setPrefill(null)
   }, [])
+
+  if (!authReady) {
+    return (
+      <div className="auth-shell">
+        <div className="empty-state">Loading journal...</div>
+      </div>
+    )
+  }
+
+  if (config?.auth_enabled && supabase && !session) {
+    return <AuthGate supabase={supabase} />
+  }
 
   return (
     <div className="app-shell">
@@ -88,6 +150,21 @@ export function App() {
               {attemptCount > 0 && <span className="nav-count">{attemptCount}</span>}
             </button>
           </nav>
+
+          {config?.auth_enabled && session && supabase && (
+            <div className="user-bar">
+              <span className="muted-sm user-email">{session.user.email}</span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void supabase.auth.signOut()}
+                title="Sign out"
+              >
+                <LogOut size={14} />
+                Sign out
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
