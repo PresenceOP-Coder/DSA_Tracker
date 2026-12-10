@@ -108,6 +108,9 @@ export function LogAttemptPage({
 }: LogAttemptPageProps) {
   const copy = getThemedCopy(theme)
   const saveBtnRef = useRef<HTMLButtonElement>(null)
+  const lastRawUrlRef = useRef('')
+  const lastNormUrlRef = useRef('')
+  const inFlightUrlRef = useRef('')
   const [draft, setDraft] = useState<DraftState>(loadDraft)
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [knownPatterns, setKnownPatterns] = useState<string[]>([])
@@ -227,25 +230,32 @@ export function LogAttemptPage({
     }))
   }
 
-  const handleParseURL = async (urlToParse: string) => {
+  const handleParseURL = async (urlToParse: string, force = false) => {
     const trimmed = urlToParse.trim()
     if (!trimmed) return
+    if (trimmed === inFlightUrlRef.current) return
+    if (!force && (trimmed === lastRawUrlRef.current || trimmed === lastNormUrlRef.current)) return
+
+    inFlightUrlRef.current = trimmed
     setParsingURL(true)
     try {
       const meta = await parseMetaURL(trimmed)
+      lastRawUrlRef.current = trimmed
+      lastNormUrlRef.current = (meta.url || trimmed).trim()
       setDraft((prev) => ({
         ...prev,
         url: meta.url || prev.url,
-        platform: prev.platform || meta.platform,
-        title: prev.title || meta.title,
-        difficulty: prev.difficulty || meta.difficulty,
+        platform: meta.platform || '',
+        title: meta.title || (force ? '' : prev.title),
+        difficulty: meta.difficulty || '',
       }))
-      if (meta.suggested_tags?.length) {
-        setSuggestedTags(meta.suggested_tags)
-      }
+      setSuggestedTags(meta.suggested_tags ?? [])
     } catch {
       // non-fatal if metadata lookup fails
     } finally {
+      if (inFlightUrlRef.current === trimmed) {
+        inFlightUrlRef.current = ''
+      }
       setParsingURL(false)
     }
   }
@@ -325,6 +335,8 @@ export function LogAttemptPage({
       }
 
       setDraft({ ...DEFAULT_DRAFT, quickMode: draft.quickMode })
+      lastRawUrlRef.current = ''
+      lastNormUrlRef.current = ''
       setSuggestedTags([])
       setSimilarMatches([])
       setSavedBanner(`Logged "${created.problem.title}". Review card scheduled for tomorrow.`)
@@ -420,7 +432,7 @@ export function LogAttemptPage({
                       type="button"
                       className="btn btn-secondary"
                       disabled={!draft.url.trim() || parsingURL}
-                      onClick={() => void handleParseURL(draft.url)}
+                      onClick={() => void handleParseURL(draft.url, true)}
                     >
                       <Link2 size={14} />
                       {parsingURL ? 'Fetching...' : 'Auto-fill'}
@@ -746,6 +758,8 @@ export function LogAttemptPage({
                     className="btn btn-ghost"
                     onClick={() => {
                       setDraft({ ...DEFAULT_DRAFT, quickMode: draft.quickMode })
+                      lastRawUrlRef.current = ''
+                      lastNormUrlRef.current = ''
                       setSuggestedTags([])
                       setError(null)
                     }}
