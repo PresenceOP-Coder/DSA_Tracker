@@ -7,17 +7,18 @@ import { BrandMascotLogo } from './Mascots'
 interface AuthGateProps {
   supabase: SupabaseClient
   theme: Theme
+  initialError?: string | null
   onToggleTheme: (el: HTMLElement | null) => void
 }
 
-export function AuthGate({ supabase, theme, onToggleTheme }: AuthGateProps) {
+export function AuthGate({ supabase, theme, initialError = null, onToggleTheme }: AuthGateProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [resending, setResending] = useState(false)
   const [canResend, setCanResend] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(initialError)
   const [info, setInfo] = useState<string | null>(null)
 
   useEffect(() => {
@@ -57,7 +58,7 @@ export function AuthGate({ supabase, theme, onToggleTheme }: AuthGateProps) {
         })
         if (err) throw err
         if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-          setError('An account with this email already exists. Try signing in or using GitHub / Google.')
+          setError('An account with this email already exists. Try signing in.')
           return
         }
         if (!data.session) {
@@ -93,15 +94,6 @@ export function AuthGate({ supabase, theme, onToggleTheme }: AuthGateProps) {
     } finally {
       setResending(false)
     }
-  }
-
-  const handleOAuth = async (provider: 'google' | 'github') => {
-    setError(null)
-    const { error: err } = await supabase.auth.signInWithOAuth({
-      provider,
-      options: { redirectTo: window.location.origin },
-    })
-    if (err) setError(err.message)
   }
 
   return (
@@ -178,27 +170,6 @@ export function AuthGate({ supabase, theme, onToggleTheme }: AuthGateProps) {
             {loading ? 'Working...' : mode === 'signin' ? 'Sign in' : 'Create account'}
           </button>
         </form>
-
-        <div className="auth-divider">
-          <span>or continue with</span>
-        </div>
-
-        <div className="oauth-row">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => void handleOAuth('github')}
-          >
-            GitHub
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => void handleOAuth('google')}
-          >
-            Google
-          </button>
-        </div>
 
         <div className="auth-switch">
           {mode === 'signin' ? (

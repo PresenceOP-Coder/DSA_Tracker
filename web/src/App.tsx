@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type EmailOtpType, type Session, type SupabaseClient } from '@supabase/supabase-js'
 import {
   BarChart3,
+  Check,
   History,
   KeyRound,
   Layers,
@@ -10,6 +11,7 @@ import {
   PenLine,
   SlidersHorizontal,
   Sun,
+  X,
 } from 'lucide-react'
 import { getAISettings, getAppConfig, getDueReviews, listAttempts, setAuthTokenProvider } from './api'
 import { AISettingsModal } from './components/AISettingsModal'
@@ -57,6 +59,8 @@ export function App() {
   const [supabase, setSupabase] = useState<SupabaseClient | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [authReady, setAuthReady] = useState(false)
+  const [authNotice, setAuthNotice] = useState<string | null>(null)
+  const [authError, setAuthError] = useState<string | null>(null)
 
   const [tab, setTab] = useState<Tab>('log')
   const [attempts, setAttempts] = useState<Attempt[]>([])
@@ -175,18 +179,55 @@ export function App() {
         if (!active) return
         setConfig(cfg)
         if (cfg.auth_enabled && cfg.supabase_url && cfg.supabase_anon_key) {
+          const searchParams = new URLSearchParams(window.location.search)
+          const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+          const confirmType = searchParams.get('type') || hashParams.get('type')
+          const tokenHash = searchParams.get('token_hash')
+          const hadAuthRedirect = Boolean(
+            tokenHash ||
+              searchParams.has('code') ||
+              hashParams.has('access_token') ||
+              confirmType === 'signup' ||
+              confirmType === 'email'
+          )
+
           const client = createClient(cfg.supabase_url, cfg.supabase_anon_key)
           setSupabase(client)
           setAuthTokenProvider(async () => {
             const { data } = await client.auth.getSession()
             return data.session?.access_token ?? null
           })
+
+          if (tokenHash && confirmType) {
+            const { error: otpErr } = await client.auth.verifyOtp({
+              token_hash: tokenHash,
+              type: confirmType as EmailOtpType,
+            })
+            if (otpErr && active) {
+              setAuthError(otpErr.message)
+              window.history.replaceState({}, '', window.location.pathname)
+            }
+          }
+
           const { data } = await client.auth.getSession()
           if (!active) return
           setSession(data.session)
-          const { data: sub } = client.auth.onAuthStateChange((_ev, nextSession) => {
+          if (hadAuthRedirect && data.session) {
+            setAuthNotice(
+              confirmType === 'signup' || confirmType === 'email'
+                ? 'Email confirmed! Your account is active and signed in.'
+                : 'Signed in successfully.'
+            )
+            window.history.replaceState({}, '', window.location.pathname)
+          }
+
+          const { data: sub } = client.auth.onAuthStateChange((ev, nextSession) => {
             setSession(nextSession)
             setRefreshToken((n) => n + 1)
+            if (ev === 'SIGNED_IN' && window.location.hash.includes('access_token=')) {
+              setAuthNotice('Email confirmed! Your account is active and signed in.')
+              window.history.replaceState({}, '', window.location.pathname)
+            }
           })
           unsub = () => sub.subscription.unsubscribe()
         } else {
@@ -265,7 +306,14 @@ export function App() {
   }
 
   if (config?.auth_enabled && supabase && !session) {
-    return <AuthGate supabase={supabase} theme={theme} onToggleTheme={toggleTheme} />
+    return (
+      <AuthGate
+        supabase={supabase}
+        theme={theme}
+        initialError={authError}
+        onToggleTheme={toggleTheme}
+      />
+    )
   }
 
   const xpTracking = loadXpTracking()
@@ -465,6 +513,24 @@ export function App() {
       <XPBar progress={trainerProgress} theme={theme} effects={effects} />
 
       <main className="main-content">
+        {authNotice && (
+          <div className="page-container" style={{ marginBottom: 14 }}>
+            <div className="banner banner-success" role="status" style={{ justifyContent: 'space-between' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <Check size={16} />
+                {authNotice}
+              </span>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Dismiss notification"
+                onClick={() => setAuthNotice(null)}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
         {tab === 'log' && (
           <LogAttemptPage
             key="log"

@@ -7,6 +7,7 @@ import (
 	"flag"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -127,6 +128,16 @@ func main() {
 		defer cancel()
 		_ = httpSrv.Shutdown(shutdownCtx)
 	}()
+
+	if *addr == "127.0.0.1:8080" {
+		if l6, err6 := net.Listen("tcp6", "[::1]:8080"); err6 == nil {
+			go func() {
+				if err := httpSrv.Serve(l6); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					log.Printf("ipv6 loopback listener stopped: %v", err)
+				}
+			}()
+		}
+	}
 
 	log.Printf("DSA Mistake Journal listening on http://%s (db dialect: %s)", *addr, dialect)
 	if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
